@@ -95,6 +95,19 @@ classdef RoiCutterWF<interfaces.WorkflowModule
                 sim=size(imnew);
              end
 
+            maybe_dump_roicutter_debug(obj,'roicutter',struct(...
+                'image_split',image,...
+                'xpix_ch1',[maxima(1).xpix],...
+                'ypix_ch1',[maxima(1).ypix],...
+                'dx_ch1',[maxima(1).dx],...
+                'dy_ch1',[maxima(1).dy],...
+                'frame_ch1',getfield_ifexists(maxima(1),'frame'),...
+                'xpix_ch2',getfield_ifexists(maxima, 'xpix', 2),...
+                'ypix_ch2',getfield_ifexists(maxima, 'ypix', 2),...
+                'dx_ch2',getfield_ifexists(maxima, 'dx', 2),...
+                'dy_ch2',getfield_ifexists(maxima, 'dy', 2),...
+                'frame_ch2',getfield_ifexists(maxima, 'frame', 2)));
+
             for ch=1:length(maxima)
                 maxima(ch).xpixf=maxima(ch).xpix;
                 maxima(ch).ypixf=maxima(ch).ypix;
@@ -128,6 +141,18 @@ classdef RoiCutterWF<interfaces.WorkflowModule
 
             outs.info=info;
             outs.img=cutoutimages;
+            maybe_dump_roicutter_debug(obj,'roicutter_cutouts',struct(...
+                'cutoutimages',cutoutimages,...
+                'xpix_ch1',[info(1).xpix],...
+                'ypix_ch1',[info(1).ypix],...
+                'dx_ch1',[info(1).dx],...
+                'dy_ch1',[info(1).dy],...
+                'frame_ch1',[info(1).frame],...
+                'xpix_ch2',getfield_ifexists(info, 'xpix', 2),...
+                'ypix_ch2',getfield_ifexists(info, 'ypix', 2),...
+                'dx_ch2',getfield_ifexists(info, 'dx', 2),...
+                'dy_ch2',getfield_ifexists(info, 'dy', 2),...
+                'frame_ch2',getfield_ifexists(info, 'frame', 2)));
             dato=data{1};%.copy;
             dato.data=outs;%set(outs);
             outputdat=dato;
@@ -184,4 +209,44 @@ pard.syncParameters={{'loc_ROIsize','loc_ROIsize',{'String'}},{'loc_filterforfit
 
 pard.plugininfo.type='WorkflowModule'; 
 pard.plugininfo.description='This plugin cuts out regions of interest of a defined size around the candidate positions and passes these on to the fitter';
+end
+
+function maybe_dump_roicutter_debug(obj,stage,payload)
+persistent dumpedStages
+if isempty(dumpedStages)
+    dumpedStages=struct();
+end
+
+outputfile=obj.getPar('loc_outputfilename');
+if isempty(outputfile)
+    dumpdir=fullfile(pwd,'dualfit_debug','smap');
+else
+    [filepath,name]=fileparts(outputfile);
+    dumpdir=fullfile(filepath,[name '_dualfit_debug'],'smap');
+end
+
+key=matlab.lang.makeValidName([dumpdir '_' stage]);
+if isfield(dumpedStages,key) && dumpedStages.(key)
+    return
+end
+
+if ~isfolder(dumpdir)
+    mkdir(dumpdir);
+end
+
+dumpfile=fullfile(dumpdir,['000_' stage '.mat']);
+save(dumpfile,'-struct','payload','-v7.3');
+disp(['roicutter debug dump saved: ' dumpfile]);
+dumpedStages.(key)=true;
+end
+
+function value=getfield_ifexists(s,fieldname,index)
+if nargin < 3
+    index = 1;
+end
+if numel(s) >= index && isfield(s(index),fieldname)
+    value = s(index).(fieldname);
+else
+    value = [];
+end
 end

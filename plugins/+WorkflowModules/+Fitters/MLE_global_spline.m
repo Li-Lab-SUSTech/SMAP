@@ -17,6 +17,7 @@ classdef MLE_global_spline<interfaces.WorkflowFitter
         function fitinit(obj)
             obj.infofields={'xpix','ypix','ID','dx','dy'};
             obj.fitpar=getfitpar(obj);
+            obj.fitpar=ensure_dualfit_debug_defaults(obj,obj.fitpar);
             switch obj.fitpar.mode
                 case '4pi'
                     fitterpath=[fileparts(obj.getPar('maindirectory')) filesep 'ries-private' filesep 'PSF4Pi'];
@@ -279,6 +280,21 @@ if ~isempty(color)
     locs.channel=color;
     locs.LLsecond=llsecond;
 end
+maybe_dump_dualfit_debug(fitpar,'fit2locs_global',struct(...
+    'frame',frame,...
+    'peakfindx',posx,...
+    'peakfindy',posy,...
+    'P',P,...
+    'CRLB',CRLB,...
+    'LogL',LogL,...
+    'xpix',getfield_ifexists(locs,'xpix'),...
+    'ypix',getfield_ifexists(locs,'ypix'),...
+    'znm',getfield_ifexists(locs,'znm'),...
+    'phot1',getfield_ifexists(locs,'phot1'),...
+    'phot2',getfield_ifexists(locs,'phot2'),...
+    'xnm',getfield_ifexists(locs,'xnm'),...
+    'ynm',getfield_ifexists(locs,'ynm'),...
+    'locprecnm',getfield_ifexists(locs,'locprecnm')));
 global testloc
 testloc=locs;
 end
@@ -516,6 +532,27 @@ out.CRLB=CRLB;
 out.LogL=LogL;
 out.color=color;
 out.llsecond=llsecond;
+maybe_dump_dualfit_debug(fitpar,'fitwrapper_global_newT',struct(...
+    'imfit',imfit,...
+    'channelshift',channelshift,...
+    'sharedA',sharedA,...
+    'zstart',arguments{9},...
+    'photon_ratios',arguments{10},...
+    'frame_ch1',stackinfo.frame(1:numberOfChannels:end),...
+    'frame_ch2',stackinfo.frame(2:numberOfChannels:end),...
+    'xpix_ch1',stackinfo.xpix(1:numberOfChannels:end),...
+    'xpix_ch2',stackinfo.xpix(2:numberOfChannels:end),...
+    'ypix_ch1',stackinfo.ypix(1:numberOfChannels:end),...
+    'ypix_ch2',stackinfo.ypix(2:numberOfChannels:end),...
+    'dx_ch1',stackinfo.dx(1:numberOfChannels:end),...
+    'dx_ch2',stackinfo.dx(2:numberOfChannels:end),...
+    'dy_ch1',stackinfo.dy(1:numberOfChannels:end),...
+    'dy_ch2',stackinfo.dy(2:numberOfChannels:end),...
+    'P',P,...
+    'CRLB',CRLB,...
+    'LogL',LogL,...
+    'color',color,...
+    'llsecond',llsecond));
 end
  
 function out=fitwrapper_global_newT(imstack,fitpar,stackinfo,varstack)
@@ -643,6 +680,27 @@ out.CRLB=CRLB;
 out.LogL=LogL;
 out.color=color;
 out.llsecond=llsecond;
+maybe_dump_dualfit_debug(fitpar,'fitwrapper_global_newT',struct(...
+    'imfit',imfit,...
+    'channelshift',channelshift,...
+    'sharedA',sharedA,...
+    'zstart',arguments{9},...
+    'photon_ratios',arguments{10},...
+    'frame_ch1',[stackinfo(1).frame],...
+    'frame_ch2',[stackinfo(2).frame],...
+    'xpix_ch1',[stackinfo(1).xpix],...
+    'xpix_ch2',[stackinfo(2).xpix],...
+    'ypix_ch1',[stackinfo(1).ypix],...
+    'ypix_ch2',[stackinfo(2).ypix],...
+    'dx_ch1',[stackinfo(1).dx],...
+    'dx_ch2',[stackinfo(2).dx],...
+    'dy_ch1',[stackinfo(1).dy],...
+    'dy_ch2',[stackinfo(2).dy],...
+    'P',P,...
+    'CRLB',CRLB,...
+    'LogL',LogL,...
+    'color',color,...
+    'llsecond',llsecond));
 end
  
 function out=fitwrapper_4pi(imstack,fitpar,stackinfo,varstack)
@@ -794,6 +852,16 @@ fitpar.roisperfit=p.roisperfit;
 fitpar.isscmos=p.isscmos;
 fitpar.mainchannel=p.mainchannel.Value;
 fitpar.weightsch=p.weightsch;
+if isfield(p,'debug_dualfit_dump_dir')
+    fitpar.debug_dualfit_dump_dir=p.debug_dualfit_dump_dir;
+else
+    fitpar.debug_dualfit_dump_dir='';
+end
+if isfield(p,'debug_dualfit_dump_limit')
+    fitpar.debug_dualfit_dump_limit=p.debug_dualfit_dump_limit;
+else
+    fitpar.debug_dualfit_dump_limit=1;
+end
 fitpar.fixPhot=p.fixPhot;
 if fitpar.fixPhot
     fitpar.PhotonRatios=p.PhotonRatios;
@@ -1131,6 +1199,28 @@ pard.pixelsizey.position=[4,2.6];
 pard.pixelsizey.Width=0.35;
 pard.pixelsizey.Optional=true;
 
+pard.debug_dualfit_dump_dirt.object=struct('Style','text','String','debug dump dir');
+pard.debug_dualfit_dump_dirt.position=[5,4.4];
+pard.debug_dualfit_dump_dirt.Width=1.1;
+pard.debug_dualfit_dump_dirt.Optional=true;
+
+pard.debug_dualfit_dump_dir.object=struct('Style','edit','String','');
+pard.debug_dualfit_dump_dir.position=[5,5.45];
+pard.debug_dualfit_dump_dir.Width=1.35;
+pard.debug_dualfit_dump_dir.TooltipString=sprintf('Optional folder to save dual-channel debug dumps for parity checks. Empty disables dumping.');
+pard.debug_dualfit_dump_dir.Optional=true;
+
+pard.debug_dualfit_dump_limitt.object=struct('Style','text','String','debug count');
+pard.debug_dualfit_dump_limitt.position=[6,4.4];
+pard.debug_dualfit_dump_limitt.Width=.9;
+pard.debug_dualfit_dump_limitt.Optional=true;
+
+pard.debug_dualfit_dump_limit.object=struct('Style','edit','String','1');
+pard.debug_dualfit_dump_limit.position=[6,5.35];
+pard.debug_dualfit_dump_limit.Width=.35;
+pard.debug_dualfit_dump_limit.TooltipString=sprintf('Maximum number of dual-channel fit blocks to dump.');
+pard.debug_dualfit_dump_limit.Optional=true;
+
 % p(1).value=0; p(1).on={}; p(1).off={'selectscmos','scmosfile'};
 % p(2).value=1; p(2).on={'selectscmos','scmosfile'}; p(2).off={};
 pard.isscmos.object=struct('Style','checkbox','String','sCMOS correction');%,'Callback',{{@obj.switchvisible,p}});   
@@ -1170,4 +1260,76 @@ pard.syncParameters={{'cal_3Dfile','',{'String'}}};
 
 pard.plugininfo.type='WorkflowFitter';
 pard.plugininfo.description='Global fitter for multiple channels.';
+end
+
+function maybe_dump_dualfit_debug(fitpar,stage,payload)
+persistent dumpcounts
+persistent announceddirs
+if isempty(dumpcounts)
+    dumpcounts=struct();
+end
+if isempty(announceddirs)
+    announceddirs=struct();
+end
+
+if ~isfield(fitpar,'debug_dualfit_dump_dir') || isempty(fitpar.debug_dualfit_dump_dir)
+    return
+end
+
+dumpdir=fitpar.debug_dualfit_dump_dir;
+if ~isfolder(dumpdir)
+    mkdir(dumpdir);
+end
+
+limit=1;
+if isfield(fitpar,'debug_dualfit_dump_limit') && ~isempty(fitpar.debug_dualfit_dump_limit)
+    limit=fitpar.debug_dualfit_dump_limit;
+end
+
+key=matlab.lang.makeValidName(dumpdir);
+if ~isfield(dumpcounts,key)
+    dumpcounts.(key)=0;
+end
+if dumpcounts.(key)>=limit
+    return
+end
+
+payload.stage=stage;
+payload.dump_index=dumpcounts.(key);
+payload.fitpar=fitpar;
+dumpfile=fullfile(dumpdir,sprintf('%03d_%s.mat',dumpcounts.(key),stage));
+save(dumpfile,'-struct','payload','-v7.3');
+if ~isfield(announceddirs,key) || ~announceddirs.(key)
+    disp(['dualfit debug dump dir: ' dumpdir]);
+    announceddirs.(key)=true;
+end
+disp(['dualfit debug dump saved: ' dumpfile]);
+
+if strcmp(stage,'fit2locs_global')
+    dumpcounts.(key)=dumpcounts.(key)+1;
+end
+end
+
+function fitpar=ensure_dualfit_debug_defaults(obj,fitpar)
+if ~isfield(fitpar,'debug_dualfit_dump_dir') || isempty(fitpar.debug_dualfit_dump_dir)
+    outputfile=obj.getPar('loc_outputfilename');
+    if isempty(outputfile)
+        dumpdir=fullfile(pwd,'dualfit_debug','smap');
+    else
+        [filepath,name]=fileparts(outputfile);
+        dumpdir=fullfile(filepath,[name '_dualfit_debug'],'smap');
+    end
+    fitpar.debug_dualfit_dump_dir=dumpdir;
+end
+if ~isfield(fitpar,'debug_dualfit_dump_limit') || isempty(fitpar.debug_dualfit_dump_limit)
+    fitpar.debug_dualfit_dump_limit=1;
+end
+end
+
+function value=getfield_ifexists(s,fieldname)
+if isfield(s,fieldname)
+    value=s.(fieldname);
+else
+    value=[];
+end
 end
