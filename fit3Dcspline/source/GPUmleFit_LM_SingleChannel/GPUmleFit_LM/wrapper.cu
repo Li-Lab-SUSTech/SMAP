@@ -118,7 +118,7 @@ extern void kernel_MLEFit_sigmaxy_EMCCD_wrapper(dim3 dimGrid, dim3 dimBlock, con
 
 
 extern void kernel_splineMLEFit_z_EMCCD_wrapper(dim3 dimGrid, dim3 dimBlock, const float *d_data,const float *d_coeff, const int spline_xsize, const int spline_ysize, const int spline_zsize, const int sz, const int iterations, 
-        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits) 
+        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const int noRestrict)
 /*!
  *  \brief Basic maximum likelihood estimator fit based kernel
  *  \param dimGrid number of blocks 
@@ -133,7 +133,7 @@ extern void kernel_splineMLEFit_z_EMCCD_wrapper(dim3 dimGrid, dim3 dimBlock, con
  *  \param Nfits number of subregions to fit
  */
 {
-	kernel_splineMLEFit_z_EMCCD<<<dimGrid, dimBlock>>>(d_data, d_coeff, spline_xsize, spline_ysize, spline_zsize, sz, iterations, d_Parameters, d_CRLBs, d_LogLikelihood,initZ, Nfits);
+	kernel_splineMLEFit_z_EMCCD<<<dimGrid, dimBlock>>>(d_data, d_coeff, spline_xsize, spline_ysize, spline_zsize, sz, iterations, d_Parameters, d_CRLBs, d_LogLikelihood,initZ, Nfits, noRestrict);
 }
 
 
@@ -233,7 +233,7 @@ extern void kernel_MLEFit_sigmaxy_sCMOS_wrapper(dim3 dimGrid, dim3 dimBlock, con
 
 
 extern void kernel_splineMLEFit_z_sCMOS_wrapper(dim3 dimGrid, dim3 dimBlock, const float *d_data,const float *d_coeff, const int spline_xsize, const int spline_ysize, const int spline_zsize, const int sz, const int iterations, 
-        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const float *d_varim) 
+        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const float *d_varim, const int noRestrict)
 {
 	/*!
  *  \brief Basic maximum likelihood estimator fit based kernel
@@ -249,5 +249,5 @@ extern void kernel_splineMLEFit_z_sCMOS_wrapper(dim3 dimGrid, dim3 dimBlock, con
  *  \param Nfits number of subregions to fit
  *  \param d_varim variance map for sCMOS
  */
-	kernel_splineMLEFit_z_sCMOS<<<dimGrid, dimBlock>>>(d_data, d_coeff, spline_xsize, spline_ysize, spline_zsize, sz, iterations, d_Parameters, d_CRLBs, d_LogLikelihood,initZ, Nfits, d_varim);
+	kernel_splineMLEFit_z_sCMOS<<<dimGrid, dimBlock>>>(d_data, d_coeff, spline_xsize, spline_ysize, spline_zsize, sz, iterations, d_Parameters, d_CRLBs, d_LogLikelihood,initZ, Nfits, d_varim, noRestrict);
 }

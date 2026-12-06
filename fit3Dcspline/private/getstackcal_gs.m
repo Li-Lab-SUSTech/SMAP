@@ -3,6 +3,9 @@ global stackcal_testfit %to have access to test results
 
 zcorr=contains(p.zcorr,'corr');
 sstack=size(beads(1).stack.image);
+if strcmp(getenv('SMAP_MLS_CAL_TRACE'),'1')
+    fprintf('CAL_TRACE_BEADSTACK size=%s beads=%d\n',mat2str(sstack),length(beads));
+end
 allstacks=zeros(sstack(1),sstack(2),sstack(3),length(beads))+NaN; %helps for averaging that unassigne pixels are 'NaN'
 allstackst=zeros(sstack(1),sstack(2),sstack(3),length(beads))+NaN;
 
@@ -83,6 +86,9 @@ pregister=struct('sortind',sortinddev,'shiftxy',shiftxy,'framerange',framerange,
 %now calculate average PSF
 [corrPSF,shiftedstack,shift,beadgood]=registerPSF3D_g(allstacks,allstackst,...
     pregister,{},filenumber(sortinddev));
+if strcmp(getenv('SMAP_MLS_CAL_TRACE'),'1')
+    fprintf('CAL_TRACE_CORRPSF size=%s\n',mat2str(size(corrPSF)));
+end
 corrPSFr=corrPSF(1:size(allstacks,1),:,:);
 indgood=beadgood;
 allrois=allstacks;

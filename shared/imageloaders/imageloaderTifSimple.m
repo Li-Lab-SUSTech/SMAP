@@ -116,7 +116,8 @@ try
     reader.setDirectory(2^16);
 catch err
 end
-numf=reader.currentDirectory-1;
+% currentDirectory is already one-based, including the final directory.
+numf=reader.currentDirectory;
 
 % if nargin<2
 %     df=1;

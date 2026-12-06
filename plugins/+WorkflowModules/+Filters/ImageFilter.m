@@ -176,6 +176,15 @@ classdef ImageFilter<interfaces.WorkflowModule
             end
            
 
+            if strcmp(getenv('SMAP_MLS_FILTER_TRACE'),'1')
+                traceDir=getenv('SMAP_MLS_FILTER_TRACE_DIR');
+                if ~isempty(traceDir)
+                    inputimage=data.data;
+                    filterkernel=obj.filterkernel;
+                    save(fullfile(traceDir,sprintf('filter_frame_%d.mat',data.frame)), ...
+                        'imf','inputimage','filterkernel','-v7');
+                end
+            end
             dato.data=(imf);
         end
     end

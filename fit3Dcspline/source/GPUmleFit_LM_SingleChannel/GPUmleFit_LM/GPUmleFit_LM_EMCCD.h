@@ -21,7 +21,7 @@ __global__ void kernel_MLEFit_LM_sigmaxy_EMCCD(const float *d_data, const float 
         float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,const int Nfits);
 
 __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_coeff, const int spline_xsize, const int spline_ysize, const int spline_zsize, const int sz, const int iterations, 
-        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits);
+        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const int noRestrict);
 
 
 #endif

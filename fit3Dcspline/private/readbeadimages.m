@@ -67,6 +67,9 @@ imstack=[];
            
         imstack=imstack(:,:,fr);
     end
+    if strcmp(getenv('SMAP_MLS_CAL_TRACE'),'1')
+        fprintf('CAL_TRACE_READBEADIMAGES file=%s size=%s\n', file, mat2str(size(imstack)));
+    end
     isem=false;
     if isfield(p,'emmirror') %do something with the ROI? Or already in image loader?
         switch p.emmirror

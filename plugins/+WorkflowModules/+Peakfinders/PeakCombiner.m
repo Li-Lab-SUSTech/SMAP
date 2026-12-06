@@ -205,6 +205,13 @@ classdef PeakCombiner<interfaces.WorkflowModule
                 maxout.ID=indout(:);
                 maxout.dx=squeeze(dxh(:));
                 maxout.dy=squeeze(dyh(:));
+                if strcmp(getenv('SMAP_MLS_PEAK_TRACE'),'1')
+                    traceDir=getenv('SMAP_MLS_PEAK_TRACE_DIR');
+                    if ~isempty(traceDir)
+                        save(fullfile(traceDir,sprintf('peak_frame_%d.mat',data.frame)), ...
+                            'ct','ccombined','ctarget','cpix','maxima','maxout','-v7');
+                    end
+                end
                 dato=data;
                 dato.data=maxout;
             elseif isfield(obj.transform,'T') %new 4Pi

@@ -10,3 +10,15 @@ External/bfmatlab/*
 Documentation/pdf/*
 LocMoFit/modelList.m
 .idea/
+
+# Replaced GPU DLL snapshot is only needed for local rollback.
+/mex_backup_*/GPUmleFit_LM_before_runtime_switch.dll
+
+# Local validation output. Original MEX backups remain available to four-way tests.
+/fit3Dcspline/source/**/x64/Debug/
+/fit3Dcspline/source/validation_build/
+/fit3Dcspline/source/validation_reports/
+
+# MATLAB crash and diagnostic artifacts.
+matlab_crash_dump.*
+*.diary

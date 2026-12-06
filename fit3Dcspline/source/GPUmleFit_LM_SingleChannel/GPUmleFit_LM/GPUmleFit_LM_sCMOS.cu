@@ -941,7 +941,7 @@ __global__ void kernel_MLEFit_LM_sigmaxy_sCMOS(const float *d_data, const float 
 //******************************************************************************************************
 
 __global__ void kernel_splineMLEFit_z_sCMOS(const float *d_data,const float *d_coeff, const int spline_xsize, const int spline_ysize, const int spline_zsize, const int sz, const int iterations, 
-        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const float *d_varim){
+        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const float *d_varim, const int noRestrict){
 			/*! 
 	 * \brief basic MLE fitting kernel.  No additional parameters are computed.
 	 * \param d_data array of subregions to fit copied to GPU
@@ -1115,10 +1115,12 @@ __global__ void kernel_splineMLEFit_z_sCMOS(const float *d_data,const float *d_c
 						newTheta[ll] = newTheta[ll]-newUpdate[ll];
 					}
 					//restrict range
+					if (!noRestrict) {
 					newTheta[0] = max(newTheta[0],(float(sz)-1)/2-sz/4.0);
 					newTheta[0] = min(newTheta[0],(float(sz)-1)/2+sz/4.0);
 					newTheta[1] = max(newTheta[1],(float(sz)-1)/2-sz/4.0);
 					newTheta[1] = min(newTheta[1],(float(sz)-1)/2+sz/4.0);
+					}
 					newTheta[2] = max(newTheta[2],1.0);
 					newTheta[3] = max(newTheta[3],0.01);
 					newTheta[4] = max(newTheta[4],0.0);

@@ -922,8 +922,9 @@ __global__ void kernel_MLEFit_LM_sigmaxy_EMCCD(const float *d_data, const float 
 //******************************************************************************************************
 
 
+// Use the same float math functions as DLL_Source in this spline kernel.
 __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_coeff, const int spline_xsize, const int spline_ysize, const int spline_zsize, const int sz, const int iterations, 
-        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits){
+        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const int noRestrict){
 			/*! 
 	 * \brief basic MLE fitting kernel.  No additional parameters are computed.
 	 * \param d_data array of subregions to fit copied to GPU
@@ -1004,16 +1005,16 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 			xc = -1.0*((newTheta[0]-float(sz)/2)+0.5);
 			yc = -1.0*((newTheta[1]-float(sz)/2)+0.5);
 
-			off = floor((float(spline_xsize)+1.0-float(sz))/2);
+			off = floorf((float(spline_xsize)+1.0-float(sz))/2);
 
-			xstart = floor(xc);
+			xstart = floorf(xc);
 			xc = xc-xstart;
 
-			ystart = floor(yc);
+			ystart = floorf(yc);
 			yc = yc-ystart;
 
-			//zstart = floor(newTheta[4]);
-			zstart = floor(newTheta[4]);
+			//zstart = floorf(newTheta[4]);
+			zstart = floorf(newTheta[4]);
 			zc = newTheta[4] -zstart;
 
 			newErr = 0;
@@ -1025,7 +1026,7 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 				data=s_data[sz*jj+ii];
 
 				if (data>0)
-					newErr = newErr + 2*((model-data)-data*log(model/data));
+					newErr = newErr + 2*((model-data)-data*logf(model/data));
 				else
 				{
 					newErr = newErr + 2*model;
@@ -1037,7 +1038,7 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 					jacobian[l]+=t1*newDudt[l];
 				}
 
-				t2 = data/pow(model,2);
+				t2 = data/powf(model,2);
 				for (l=0;l<NV;l++) for(m=l;m<NV;m++) {
 					hessian[l*NV+m] +=t2*newDudt[l]*newDudt[m];
 					hessian[m*NV+l] = hessian[l*NV+m];
@@ -1046,7 +1047,7 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 
 			for (kk=0;kk<iterations;kk++) {//main iterative loop
 
-				if(abs((newErr-oldErr)/newErr)<TOLERANCE){
+				if(fabs((newErr-oldErr)/newErr)<TOLERANCE){
 					//CONVERGED;
 					break;
 				}
@@ -1094,10 +1095,14 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 							newTheta[ll] = newTheta[ll]-newUpdate[ll];
 						}
 						//restrict range
+#ifndef SMAP_MLS_NO_RESTRICT
+						if (!noRestrict) {
 						newTheta[0] = max(newTheta[0],(float(sz)-1)/2-sz/4.0);
 						newTheta[0] = min(newTheta[0],(float(sz)-1)/2+sz/4.0);
 						newTheta[1] = max(newTheta[1],(float(sz)-1)/2-sz/4.0);
 						newTheta[1] = min(newTheta[1],(float(sz)-1)/2+sz/4.0);
+						}
+#endif
 						newTheta[2] = max(newTheta[2],1.0);
 						newTheta[3] = max(newTheta[3],0.01);
 						newTheta[4] = max(newTheta[4],0.0);
@@ -1107,13 +1112,13 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 						xc = -1.0*((newTheta[0]-float(sz)/2)+0.5);
 						yc = -1.0*((newTheta[1]-float(sz)/2)+0.5);
 
-						xstart = floor(xc);
+						xstart = floorf(xc);
 						xc = xc-xstart;
 
-						ystart = floor(yc);
+						ystart = floorf(yc);
 						yc = yc-ystart;
 
-						zstart = floor(newTheta[4]);
+						zstart = floorf(newTheta[4]);
 						zc = newTheta[4] -zstart;
 
 
@@ -1127,7 +1132,7 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 							data=s_data[sz*jj+ii];			
 
 							if (data>0)
-								newErr = newErr + 2*((model-data)-data*log(model/data));
+								newErr = newErr + 2*((model-data)-data*logf(model/data));
 							else
 							{
 								newErr = newErr + 2*model;
@@ -1140,7 +1145,7 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 								jacobian[l]+=t1*newDudt[l];
 							}
 
-							t2 = data/pow(model,2);
+							t2 = data/powf(model,2);
 							for (l=0;l<NV;l++) for(m=l;m<NV;m++) {
 								hessian[l*NV+m] +=t2*newDudt[l]*newDudt[m];
 								hessian[m*NV+l] = hessian[l*NV+m];
@@ -1163,13 +1168,13 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 			xc = -1.0*((newTheta[0]-float(sz)/2)+0.5);
 			yc = -1.0*((newTheta[1]-float(sz)/2)+0.5);
 
-			xstart = floor(xc);
+			xstart = floorf(xc);
 			xc = xc-xstart;
 
-			ystart = floor(yc);
+			ystart = floorf(yc);
 			yc = yc-ystart;
 
-			zstart = floor(newTheta[4]);
+			zstart = floorf(newTheta[4]);
 			zc = newTheta[4] -zstart;
 
 			kernel_computeDelta3D(xc, yc, zc, delta_f, delta_dxf, delta_dyf, delta_dzf);
@@ -1186,7 +1191,7 @@ __global__ void kernel_splineMLEFit_z_EMCCD(const float *d_data,const float *d_c
 
 				//LogLikelyhood
 				if (model>0)
-					if (data>0)Div+=data*log(model)-model-data*log(data)+data;
+					if (data>0)Div+=data*logf(model)-model-data*logf(data)+data;
 					else
 						Div+=-model;
 			}

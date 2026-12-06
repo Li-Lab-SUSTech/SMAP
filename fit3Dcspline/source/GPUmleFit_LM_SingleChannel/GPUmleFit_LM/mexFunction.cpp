@@ -98,7 +98,7 @@ extern void kernel_MLEFit_sigmaxy_EMCCD_wrapper(dim3 dimGrid, dim3 dimBlock, con
 	float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,const int Nfits); 
 
 extern void kernel_splineMLEFit_z_EMCCD_wrapper(dim3 dimGrid, dim3 dimBlock, const float *d_data,const float *d_coeff, const int spline_xsize, const int spline_ysize, const int spline_zsize, const int sz, const int iterations, 
-        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits);
+        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const int noRestrict);
 
 extern void kernel_MLEFit_sCMOS_wrapper(dim3 dimGrid, dim3 dimBlock, const float *d_data, const float PSFSigma, const int sz, const int iterations, 
         float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,const int Nfits, const float *d_varim); 
@@ -113,7 +113,7 @@ extern void kernel_MLEFit_sigmaxy_sCMOS_wrapper(dim3 dimGrid, dim3 dimBlock, con
         float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,const int Nfits,const float *d_varim);
 
 extern void kernel_splineMLEFit_z_sCMOS_wrapper(dim3 dimGrid, dim3 dimBlock, const float *d_data,const float *d_coeff, const int spline_xsize, const int spline_ysize, const int spline_zsize, const int sz, const int iterations, 
-        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const float *d_varim);
+        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,float initZ, const int Nfits, const float *d_varim, const int noRestrict);
 
 
 void CUDAERROR(const char *instr,int lineNumber);
@@ -189,6 +189,8 @@ void cudaavailable(int silent) {
 
 //*******************************************************************************************
 void mexFunction(int nlhs, mxArray *plhs[],	int	nrhs, const	mxArray	*prhs[]) {
+	const char *noRestrictSetting = getenv("MLS_SPLINE_NO_RESTRICT");
+	const int noRestrict = noRestrictSetting && strcmp(noRestrictSetting, "1") == 0;
 	/*!
 	*  \brief Entry point in the code for Matlab.  Equivalent to main().
 	*  \param nlhs number of left hand mxArrays to return
@@ -500,11 +502,11 @@ if  (silent==0)
 	
 		if (cameratype==0){
 			kernel_splineMLEFit_z_EMCCD_wrapper( dimGrid,  dimBlock, d_data, d_coeff, spline_xsize, spline_ysize,  spline_zsize,  (int)sz,  iterations, 
-				d_Parameters,  d_CRLBs,  d_LogLikelihood, initZ, (const int)Nfitraw);
+				d_Parameters,  d_CRLBs,  d_LogLikelihood, initZ, (const int)Nfitraw, noRestrict);
 			}
 		else if (cameratype ==1){
 			kernel_splineMLEFit_z_sCMOS_wrapper( dimGrid,  dimBlock, d_data, d_coeff, spline_xsize, spline_ysize,  spline_zsize,  (int)sz,  iterations, 
-				d_Parameters,  d_CRLBs,  d_LogLikelihood, initZ, (const int)Nfitraw, d_varim);
+				d_Parameters,  d_CRLBs,  d_LogLikelihood, initZ, (const int)Nfitraw, d_varim, noRestrict);
 			}
 		break;
 	}
