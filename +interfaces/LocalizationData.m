@@ -468,12 +468,14 @@ classdef LocalizationData<interfaces.GuiParameterInterface
                 end
             end
             saveloc=concentratefilelist(saveloc);
-            try
-                rg=obj.getPar('mainGui');
-                parameters=rg.saveParameters;
-            catch err
-                err
-                parameters=[];
+            parameters=[];
+            rg=obj.getPar('mainGui');
+            if ~isempty(rg)
+                try
+                    parameters=rg.saveParameters;
+                catch err
+                    disp(err)
+                end
             end
             fileformat.name='sml';
             out=struct('saveloc',saveloc,'fileformat',fileformat,'parameters',parameters);

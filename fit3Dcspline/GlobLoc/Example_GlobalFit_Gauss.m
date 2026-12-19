@@ -83,7 +83,7 @@ for Npixels = 7:19
     tic
 %      [P,CRLB, LL1] =  mleFit_LM_globalfit(d_data,fittype,shared,iterations,initSigma,dTS,sCMOSvarmap,silent);
      
-     [P,CRLB, LL] =  GPUmleFit_LM_MultiChannel(d_data,fittype,shared,iterations,initSigma,dTS,0,1);
+     [P,CRLB, LL] =  GPUmleFit_LM_MultiChannel(d_data,fittype,shared,iterations,initSigma,dTS,0,1,zeros(Nfits,1,'single'));
 %      [P,CRLB, LL] =  CPUmleFit_LM_MultiChannel(d_data,fittype,shared,iterations,initSigma,dTS,0,1);
      
     tGauss=toc;

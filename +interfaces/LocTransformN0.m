@@ -163,7 +163,7 @@ classdef LocTransformN0<handle
                 T.(strcat('transform2Reference_',num2str(i-1))) = obj.transform2Reference{i}.T;
             end
             T.transform2Target_n = length(obj.transform2Target);
-            for i = 1:T.transform2Reference_n
+            for i = 1:T.transform2Target_n
                 T.(strcat('transform2Target_',num2str(i-1))) = obj.transform2Target{i}.T;
             end
             T.transformZ2Reference_n = length(obj.transformZ2Reference);
@@ -171,7 +171,7 @@ classdef LocTransformN0<handle
                 T.(strcat('transformZ2Reference_',num2str(i-1))) = obj.transformZ2Reference{i}.T;
             end
             T.transformZ2Target_n = length(obj.transformZ2Target);
-            for i = 1:T.transformZ2Reference_n
+            for i = 1:T.transformZ2Target_n
                 T.(strcat('transformZ2Target_',num2str(i-1))) = obj.transformZ2Target{i}.T;
             end
             T.info_n = length(obj.info);

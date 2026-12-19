@@ -28,7 +28,7 @@ classdef TifLoader<interfaces.WorkflowModule
         end
         function initGui(obj)
             if isempty(obj.loaders)
-             obj.loaders={'auto',@imageloaderAll;'MMStack',@imageloaderMM;'MMSingle',@imageloaderMMsingle;'OME',@imageloaderOME;'simple Tif',@imageloaderTifSimple};
+             obj.loaders={'auto',@imageloaderAll;'MMStack',@imageloaderMM;'MMSingle',@imageloaderMMsingle;'OME',@imageloaderOME;'simple Tif',@imageloaderTifSimple;'NDTiff',@imageloaderNDTiff;'Tucam',@imageloaderTucam;'NDTiff (legacy)',@imageloaderNDTiffLegacy};
             end
             initGui@interfaces.WorkflowModule(obj);
             obj.inputParameters={'loc_subtractbg','loc_blocksize_frames'};            
@@ -197,7 +197,7 @@ classdef TifLoader<interfaces.WorkflowModule
                 
             end
              lc=obj.getSingleGuiParameter('loaderclass');
-            loader=obj.loaders{lc.Value,2};
+            loader=obj.loaders{strcmp(obj.loaders(:,1),lc.selection),2};
             obj.imloader=loader(file,obj.getPar('loc_fileinfo'),obj.P);
             
             if ~isempty(obj.imloader.metadata.allmetadata)&&isfield(obj.imloader.metadata.allmetadata,'metafile')

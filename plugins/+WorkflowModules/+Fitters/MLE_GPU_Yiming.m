@@ -113,7 +113,7 @@ classdef MLE_GPU_Yiming<interfaces.WorkflowFitter
             locs=fit2locs(out,stackinfo,obj.fitpar,imstack);
             
             if obj.fitpar.asymmetry
-             [locs.asymmetry,locs.asymmdiag,locs.asymangle]=asymmetry(imstack,true);
+             [locs.asymmetry,locs.asymmdiag,locs.asymangle]=asymmetry(imgstack,true);
             end
             
             if ~isempty(locs)  
@@ -325,26 +325,15 @@ if isempty(p.cal_3Dfile)
     end  
     p.cal_3Dfile=[path filesep '*3dcal.mat'];
 end
-filter={'*.mat;*.h5'};
-[f,pfad]=uigetfile(filter,'load 3D calibration file',p.cal_3Dfile);
+[f,p]=uigetfile(p.cal_3Dfile);
 if f
-    [~,~,ext]=fileparts(f);
-    switch ext
-        case '.mat'
-            l=load([pfad f]);
-            if ~isfield(l,'outforfit') && ~isfield(l,'SXY') && ~isfield(l,'cspline')
-                msgbox('no 3D data recognized. Select other file.');
-            end
-
-            if isfield(l,'SXY') && length(l.SXY)>1
-                obj.guihandles.selectchannel.Visible='on';
-            else
-                obj.guihandles.selectchannel.Visible='off';
-            end
-        case '.h5'
+    l=load([p f]);
+    if ~isfield(l,'outforfit') && ~isfield(l,'SXY') && ~isfield(l,'cspline')
+        msgbox('no 3D data recognized. Select other file.');
     end
-    obj.setGuiParameters(struct('cal_3Dfile',[pfad f]));
-    obj.setPar('cal_3Dfile',[pfad f]);   
+    obj.setGuiParameters(struct('cal_3Dfile',[p f]));
+    obj.setPar('cal_3Dfile',[p f]);
+
 end
 end
 
@@ -362,87 +351,66 @@ switch fitpar.fitmode
     case {3,5,6}
         fitpar.zstart=p.zstart;
         calfile=p.cal_3Dfile;
-        [~,~,ext]=fileparts(calfile);
-        switch ext
-%             case '*.mat'
-            case '.mat' %lu
-                cal=load(calfile);
-                fitpar.objPos=0;
-                if isfield(cal,'outforfit')
-                    fitpar.zpar{1,1}=cal.outforfit;
-                elseif isfield(cal,'SXY')
-                    s=size(cal.SXY);
-                    Z=1;
-                    if p.selectchannel.Value==1 %spatial calibration
-                        for X=s(1):-1:1
-                            for Y=s(2):-1:1
-                %                 zpar{X,Y}=cal.SXY(X,Y,Z).gauss_zfit;
-                                splinefit{X,Y}=cal.SXY(X,Y,Z);
-                            end
-                        end
-                    else %for example dual cam: manually select the channel
-                        splinefit{1,1}=cal.SXY(p.selectchannel.Value-1);
-                    end
-                    if ~isempty(splinefit{1})
-                        fitpar.dz=splinefit{1}.cspline.dz;
-                        fitpar.z0=splinefit{1}.cspline.z0;
-                        fitpar.splinefit=splinefit;
-                        coeffh=splinefit{1}.cspline.coeff;
-                        if iscell(coeffh)
-                            coeffh=coeffh{1};
-                        end
-                        fitpar.coeffsize=size(coeffh);
-                    end
-                    if numel(splinefit)>1
-                        obj.spatial3Dcal=true;
-                        transformation=cal.transformation;
-                        obj.setPar('loc_globaltransform3dcal',transformation);
-                    else
-                        obj.spatial3Dcal=false;
-                    end
-                    ssxy=size(splinefit);
-                    obj.spatialXrange={};
-                    obj.spatialYrange={};
-                    for xx=1:ssxy(1)
-                        for yy=1:ssxy(2)
-                            obj.spatialXrange{xx,yy}=splinefit{xx,yy}.Xrange;
-                            obj.spatialYrange{xx,yy}=splinefit{xx,yy}.Yrange;
-                        end
-                    end
-        %             xr=cal.SXY(1,1).Xrangeall;
-        %             xr(1)=-inf;xr(end)=inf;
-        %             yr=cal.SXY(1,1).Yrangeall;
-        %             yr(1)=-inf;yr(end)=inf;
-        %             obj.spatialXrange=xr;
-        %             obj.spatialYrange=yr;
-                    fitpar.EMon=cal.SXY(1).EMon;
-                elseif isfield(cal,'cspline')
-                    fitpar.zpar{1}=cal.gauss_zfit;
-                    fitpar.dz=cal.cspline.dz;
-                    fitpar.z0=cal.cspline.z0;
-                    fitpar.splinefit{1}=cal.cspline_all;
-                    if ~isfield(fitpar.splinefit{1}.cspline,'isEM')
-                        fitpar.splinefit{1}.cspline.isEM=false;
-                    end
-                    fitpar.EMon=false;
-        
-                else
-                    disp('no calibration found')
-                end
-            case '.h5'
-                val=loadh5(calfile);
-                params = jsondecode(h5readatt(calfile,'/','params'));
-                fitpar.splinefit{1}.cspline.dz=params.pixel_size.z*1000;
-                fitpar.splinefit{1}.cspline.coeff=permute(val.locres.coeff,[4,3,2,1]);
-%                 fitpar.splinefit{1}.cspline.coeff=permute(val.locres.coeff,[3,4,2,1]); %XXXXXXXX
-                fitpar.splinefit{1}.cspline.z0=ceil(size(val.locres.coeff,2)/2);
-                
-%                 if ~isfield(fitpar.splinefit{1}.cspline,'isEM')
-%                     fitpar.splinefit{1}.cspline.isEM=false;
-%                 end
-%                 fitpar.EMon=false;
+        cal=load(calfile);
+        warnCalibrationROI(cal,p.loc_cameraSettings.roi);
+        fitpar.objPos=0;
+        if isfield(cal,'outforfit')
+            fitpar.zpar{1,1}=cal.outforfit;
+        elseif isfield(cal,'SXY')
+            s=size(cal.SXY);
+            Z=1;
 
-            
+            for X=s(1):-1:1
+                for Y=s(2):-1:1
+    %                 zpar{X,Y}=cal.SXY(X,Y,Z).gauss_zfit;
+                    splinefit{X,Y}=cal.SXY(X,Y,Z);
+                end
+            end
+            if ~isempty(splinefit{1})
+                fitpar.dz=splinefit{1}.cspline.dz;
+                fitpar.z0=splinefit{1}.cspline.z0;
+                fitpar.splinefit=splinefit;
+                coeffh=splinefit{1}.cspline.coeff;
+                if iscell(coeffh)
+                    coeffh=coeffh{1};
+                end
+                fitpar.coeffsize=size(coeffh);
+            end
+            if numel(cal.SXY)>1
+                obj.spatial3Dcal=true;
+                transformation=cal.transformation;
+                obj.setPar('loc_globaltransform3dcal',transformation);
+            else
+                obj.spatial3Dcal=false;
+            end
+            ssxy=size(cal.SXY);
+            obj.spatialXrange={};
+            obj.spatialYrange={};
+            for xx=1:ssxy(1)
+                for yy=1:ssxy(2)
+                    obj.spatialXrange{xx,yy}=cal.SXY(xx,yy).Xrange;
+                    obj.spatialYrange{xx,yy}=cal.SXY(xx,yy).Yrange;
+                end
+            end
+%             xr=cal.SXY(1,1).Xrangeall;
+%             xr(1)=-inf;xr(end)=inf;
+%             yr=cal.SXY(1,1).Yrangeall;
+%             yr(1)=-inf;yr(end)=inf;
+%             obj.spatialXrange=xr;
+%             obj.spatialYrange=yr;
+            fitpar.EMon=cal.SXY(1).EMon;
+        elseif isfield(cal,'cspline')
+            fitpar.zpar{1}=cal.gauss_zfit;
+            fitpar.dz=cal.cspline.dz;
+            fitpar.z0=cal.cspline.z0;
+            fitpar.splinefit{1}=cal.cspline_all;
+            if ~isfield(fitpar.splinefit{1}.cspline,'isEM')
+                fitpar.splinefit{1}.cspline.isEM=false;
+            end
+            fitpar.EMon=false;
+
+        else
+            disp('no calibration found')
         end
 
         if p.userefractive_index_mismatch
@@ -559,7 +527,7 @@ function pard=guidef(obj)
 p1(1).value=1; p1(1).on={'PSFx0','tPSFx0'}; 
 p1(1).off={'loadcal','cal_3Dfile','userefractive_index_mismatch','refractive_index_mismatch','overwritePixelsize',...
     'automirror','fit2D','pixelsizex','pixelsizey','addgaussfit','addgaussfit_mode','addgaussfit_t',...
-    'addgaussfit_xyfrom','zobjectivet','zobjective','dzZt','dzZ','zmaxZt','zmaxZ','zstart','zstartt','selectchannel'};%,'isscmos','selectscmos','scmosfile'};
+    'addgaussfit_xyfrom','zobjectivet','zobjective','dzZt','dzZ','zmaxZt','zmaxZ','zstart','zstartt'};%,'isscmos','selectscmos','scmosfile'};
 p1(2)=p1(1);p1(2).value=2;
 p1(3).value=3;p1(3).off={'PSFx0','tPSFx0','zobjectivet','zobjective','dzZt','dzZ','zmaxZt','zmaxZ'};
 p1(3).on={'loadcal','cal_3Dfile',...
@@ -569,7 +537,7 @@ p1(4)=p1(1);p1(4).value=4;
 p1(5)=p1(3);p1(5).value=5;
 p1(5).on=[p1(5).on {'addgaussfit'}];
 p1(6)=p1(5);p1(6).value=6;
-p1(6).off={'PSFx0','tPSFx0','userefractive_index_mismatch','refractive_index_mismatch','overwritePixelsize','pixelsizex','pixelsizey','selectchannel'};
+p1(6).off={'PSFx0','tPSFx0','userefractive_index_mismatch','refractive_index_mismatch','overwritePixelsize','pixelsizex','pixelsizey'};
 p1(6).on={'loadcal','cal_3Dfile','fit2D','addgaussfit','zobjectivet','zobjective','dzZt','dzZ','zmaxZt','zmaxZ'};
 
 pard.fitmode.object=struct('Style','popupmenu','String',{{'PSF fix','PSF free','3D z','ellipt: PSFx PSFy','Spline','Zernike'}},'Value',2,'Callback',{{@obj.switchvisible,p1,{@fitmode_callback,0,0,obj}}});
@@ -629,15 +597,15 @@ pard.PSFx0.Width=0.75;
 pard.PSFx0.TooltipString=sprintf('start value for PSF, or size of PSF when PSF fixed (in camera pixels)');
 pard.PSFx0.Optional=true;
 
-pard.zstartt.object=struct('Style','text','String','z0(nm)');
-pard.zstartt.position=[2,4];
-pard.zstartt.Width=.5;
+pard.zstartt.object=struct('Style','text','String','z start (nm)');
+pard.zstartt.position=[2,3.5];
+pard.zstartt.Width=.75;
 pard.zstartt.TooltipString=sprintf('z start parameter. Use vector with several values for 2D PSF');
 pard.zstartt.Optional=true;
 
 pard.zstart.object=struct('Style','edit','String','0');
-pard.zstart.position=[2,4.5];
-pard.zstart.Width=.5;
+pard.zstart.position=[2,4.25];
+pard.zstart.Width=.75;
 pard.zstart.TooltipString=pard.zstartt.TooltipString;
 pard.zstart.Optional=true;
 
@@ -646,14 +614,8 @@ pard.loadcal.position=[2,1];
 pard.loadcal.Width=.75;
 pard.cal_3Dfile.object=struct('Style','edit','String','');
 pard.cal_3Dfile.position=[2,1.75];
-pard.cal_3Dfile.Width=1.5;
+pard.cal_3Dfile.Width=1.75;
 pard.cal_3Dfile.TooltipString=sprintf('3D calibration file for astigmtic 3D. \n Generate from bead stacks with plugin: Analyze/sr3D/CalibrateAstig');
-
-
-pard.selectchannel.object=struct('Style','popupmenu','String',{{'spatial','ch1','ch2'}},'Visible','off');
-pard.selectchannel.position=[2,3.25];
-pard.selectchannel.Width=.75;
-
 
 p(1).value=0; p(1).on={}; p(1).off={'refractive_index_mismatch'};
 p(2).value=1; p(2).on={'refractive_index_mismatch'}; p(2).off={};

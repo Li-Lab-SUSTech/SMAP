@@ -157,18 +157,14 @@ classdef GuiMainSMAP<interfaces.GuiModuleInterface & interfaces.LocDataInterface
             makeplugincallfile('plugins');
             makeGeometricModelList; %XXXX did not owrk removed on the
             % 5.7.24
-            %add java path to bioformats
-            %     bfpath=obj.getGlobalSetting('bioformatspath');
-            %     bffile=[bfpath filesep 'bioformats_package.jar'];
-            % 
-            % if exist(bffile,'file') %&& ~isdeployed
-            %     javaaddpath(bffile);
-            % else
-            %     disp('bioformats package not found. Please select path to bioformats_package.jar in the Preferences.')
-            %     disp('you can download the Matlab toolbox for bioformats at  https://www.openmicroscopy.org/bio-formats/downloads/')
-            % end
-           
-            
+            bfpath=obj.getGlobalSetting('bioformatspath');
+            if ~isempty(bfpath) && isfolder(bfpath) && ~bfCheckJavaPath(false)
+                bffile=fullfile(bfpath,'bioformats_package.jar');
+                if isfile(bffile)
+                    javaaddpath(bffile);
+                end
+            end
+
             handle=figure(199);
              delete(handle.Children)
             obj.setPar('mainGuihandle',handle);

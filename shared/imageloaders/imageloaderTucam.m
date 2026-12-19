@@ -1,151 +1,95 @@
 classdef imageloaderTucam<interfaces.imageloaderSMAP
-    %imageloaderMM image loader for micromanager  tiff stack files
-    %   Detailed explanation goes here
-    
+    % Read all TIFF segments of one acquisition in camera manifest order.
     properties
-%         reader
-        numfiles
         filename
         fileFrames
         tiffHandle
-        dirIndex
     end
-    
+    methods (Static)
+        function yes=matches(file)
+            tags=readTiffSidecar(file);
+            yes=any(strcmpi(tags(:,1),'NumberOfFiles')) && ...
+                any(strcmpi(tags(:,1),'Filename1')) && any(strcmpi(tags(:,1),'NumberOfFrames1'));
+        end
+    end
     methods
         function obj=imageloaderTucam(varargin)
             obj@interfaces.imageloaderSMAP(varargin{:});
         end
         function openi(obj,file)
-        
+            obj.closei();
             obj.file=file;
-            md=obj.getmetadata; % TODO: fill obj.allmetadatatags
-
-            % set path to parent path and remove '_pos' postfix
-            [p,f] = fileparts(file);
-%             idp = strfind(p,'\');
-%             parent_path = p(1:idp(end)-1);
-%             idf = strfind(f,'_');
-%             trim_filename = f(1:idf(end)-1);
-            ide = strfind(file,'.');
-            ext = file(ide:end);
-%             obj.metadata.basefile=[parent_path filesep trim_filename ext];
-            obj.metadata.basefile=[p ext]; %lu
-            
-
-
-            
-        end
-        
-        function image = getimagei_by_tiff(obj, frame)
-            image = [];
-            n = frame;
-            for i = 1:obj.numfiles
-                if (n <= str2double(obj.fileFrames{i}))
-                    if ~isempty(obj.tiffHandle{i})
-                        if n ~= obj.dirIndex{i}
-                            obj.tiffHandle{i}.setDirectory(n);
-                        end
-                        image = obj.tiffHandle{i}.read();
-                        try
-                            obj.tiffHandle{i}.nextDirectory()
-                        catch
-                            disp("last directory")
-                        end
-                        obj.dirIndex{i} = n + 1;
-                    end
-                    return
-                else
-                    n = n - str2double(obj.fileFrames{i});
+            tags=readTiffSidecar(file);
+            count=str2double(value(tags,'NumberOfFiles'));
+            if ~isscalar(count) || ~isfinite(count) || count<1 || count~=fix(count)
+                error('Tucam:Manifest','Invalid NumberOfFiles for %s.',file);
+            end
+            obj.fileFrames=zeros(1,count);
+            obj.filename=cell(1,count);
+            obj.tiffHandle=cell(1,count);
+            folder=fileparts(file);
+            for k=1:count
+                name=value(tags,sprintf('Filename%d',k));
+                n=str2double(value(tags,sprintf('NumberOfFrames%d',k)));
+                if isempty(name) || ~isfinite(n) || n<1 || n~=fix(n)
+                    error('Tucam:Manifest','Invalid segment %d in the manifest for %s.',k,file);
                 end
+                obj.filename{k}=fullfile(folder,name);
+                obj.fileFrames(k)=n;
+            end
+            obj.tiffHandle{1}=Tiff(obj.filename{1},'r');
+            try
+                first=obj.tiffHandle{1};
+                n=sum(obj.fileFrames);
+                obj.allmetadatatags=[tags; {'Width info',first.getTag('ImageWidth'); ...
+                    'Height info',first.getTag('ImageLength'); 'FileName',file; ...
+                    'Frames',num2str(n); 'numberOfFrames info',n}];
+                if ~any(strcmpi(tags(:,1),'frames direct'))
+                    obj.allmetadatatags(end+1,:)={'frames direct',num2str(n)};
+                end
+                obj.metadata.numberOfFrames=n;
+                obj.getmetadata();
+                [~,~,ext]=fileparts(file);
+                obj.metadata.basefile=[folder ext];
+            catch err
+                obj.closei();
+                rethrow(err)
             end
         end
-        
         function image=getimagei(obj,frame)
-            image = getimagei_by_tiff(obj, frame);
-            if ~isempty(image)
-                return;
+            image=[];
+            ends=cumsum(obj.fileFrames);
+            k=find(frame<=ends,1);
+            if isempty(k) || frame<1 || frame~=fix(frame), return; end
+            if isempty(obj.tiffHandle{k})
+                obj.tiffHandle{k}=Tiff(obj.filename{k},'r');
             end
-            
-            fileId = frame;
-            for ii = 1:obj.numfiles
-                if(fileId <= str2double(obj.fileFrames{ii}))
-                    try
-                        filepath = fileparts(obj.file);
-                        filename = strcat(filepath,'\',obj.filename{ii}{1});
-                        image = imread(filename,'Index',fileId);
-                        
-                        if ~isequal(image1, image)
-                            disp("not equal")
-                        end
-
-                        return;
-                    catch
-                        image = [];
-                    end
-                    break;
-                else
-                    fileId = fileId - str2double(obj.fileFrames{ii});
-                end
+            t=obj.tiffHandle{k};
+            % Walk the TIFF directory chain for consecutive frames, as in
+            % Shiwei. Only seek for a jump or a rewind within this segment.
+            target=frame-ends(k)+obj.fileFrames(k);
+            current=t.currentDirectory();
+            if target==current+1
+                t.nextDirectory();
+            elseif target~=current
+                t.setDirectory(target);
             end
-            image = [];
+            image=t.read();
         end
-        
         function closei(obj)
-%             obj.reader.close
-%             clear(obj.reader)
+            for k=1:numel(obj.tiffHandle)
+                if ~isempty(obj.tiffHandle{k}), obj.tiffHandle{k}.close(); end
+            end
+            obj.tiffHandle={};
         end
-        
-        function image=getimageonline(obj,number)
-            image=obj.getimage(number);
-            if isempty(image)&&obj.onlineAnalysis 
-                    disp('wait')
-                    pause(obj.waittime*2)
-                    image=obj.getimage(number);
-            end
-        end
-        
-        function allmd=getmetadatatagsi(obj)
-            filepath_sep = split(obj.file,filesep);
-            filepath = fileparts(obj.file);
-
-            f = fopen(strjoin([filepath_sep(1:end-1);{'metadata.cfg'}],filesep));
-            allmd = {};
-            i=1;
-            while(feof(f)==0)
-                s = fgetl(f);
-                if(~isempty(s) && s(1)~='[')
-                    item = split(s,'=');
-                    allmd(i,:) = strtrim(item)';
-                    i = i+1;
-                end
-            end
-            
-%             allmd(end+1,:)={'Format','TucamTif'};
-            imtest=imread(obj.file,'Index',1);
-            allmd(end+1,:)={'Width info',size(imtest,2)};
-            allmd(end+1,:)={'Height info',size(imtest,1)};
-            allmd(end+1,:)={'FileName',obj.file};
-
-            numf = str2double(allmd{find(strcmp('TotalFrames',allmd),1),2});
-            allmd(end+1,:)={'Frames',numf+1};
-            allmd(end+1,:)={'frames direct',numf};
-            obj.allmetadatatags=allmd;
-            obj.metadata.numberOfFrames = numf-1;
-            obj.numfiles = str2double(allmd{find(strcmp('NumberOfFiles',allmd),1),2});
-            for ii = 1:obj.numfiles
-                obj.filename{ii} = {allmd{find(strcmp(strcat('Filename',num2str(ii)),allmd),1),2}};
-                obj.fileFrames{ii} = {allmd{find(strcmp(strcat('NumberOfFrames',num2str(ii)),allmd),1),2}};
-                filename = strcat(filepath,'\',obj.filename{ii}{1});
-                try
-                    obj.tiffHandle{ii} = Tiff(filename)
-                    obj.dirIndex{ii} = 1
-                catch
-                    obj.tiffHandle{ii} = {}
-                    obj.dirIndex{ii} = 0
-                end
-            end
+        function tags=getmetadatatagsi(obj)
+            tags=obj.allmetadatatags;
         end
     end
 end
 
-
+function out=value(tags,key)
+idx=find(strcmpi(tags(:,1),key),1);
+out='';
+if ~isempty(idx), out=tags{idx,2}; end
+end

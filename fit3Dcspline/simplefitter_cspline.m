@@ -146,6 +146,13 @@ for F=frames
     image=getimage(F,reader,p);
 
     sim=size(image);
+    if F==frames(1) && p.isspline
+        cameraROI=[0 0 sim(2) sim(1)];
+        if p.loader==1 && numel(reader.info.roi)==4 && isequal(double(reader.info.roi(3:4)),cameraROI(3:4))
+            cameraROI=reader.info.roi;
+        end
+        warnCalibrationROI(cal,cameraROI);
+    end
     imphot=(single(image)-p.offset)*p.conversion;
     
     %background determination

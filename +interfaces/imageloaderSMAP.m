@@ -150,6 +150,10 @@ classdef imageloaderSMAP<interfaces.GuiParameterInterface
             val=[];
             if ~isempty(obj.allmetadatatags)
                 ind=find(strcmp(obj.allmetadatatags(:,1),tag),1,'first');
+                % Preserve exact matches when a camera supplies multiple spellings.
+                if isempty(ind)
+                    ind=find(strcmpi(obj.allmetadatatags(:,1),tag),1,'first');
+                end
                 if ~isempty(ind)
                     val=obj.allmetadatatags{ind,2};
                 end
@@ -249,6 +253,10 @@ classdef imageloaderSMAP<interfaces.GuiParameterInterface
                 obj.metadata=obj.multiloader{1}.metadata;
             else
                 allmd=obj.getmetadatatagsi;
+                if ~isa(obj,'imageloaderTucam') && (ischar(obj.file) || isStringScalar(obj.file))
+                    allmd=addTiffCameraTags(char(obj.file),allmd);
+                end
+                obj.allmetadatatags=allmd;
             end
         end
         
@@ -291,4 +299,21 @@ else
     disp('channels of different sizes not yet implemented im imageloaderSMAP')
 end
 %     imout=imin;
+end
+
+function tags=addTiffCameraTags(file,tags)
+[pairs,roi]=readTiffSidecar(file);
+if isempty(roi), return; end
+keys=pairs(:,1);
+values=pairs(:,2);
+cameraTags={'ROI direct',num2str(roi);'Width',num2str(roi(3));'Height',num2str(roi(4))};
+idx=find(strcmpi(keys,'model'),1);
+if ~isempty(idx), cameraTags(end+1,:)={'model',values{idx}}; end
+if isempty(tags), tags=cell(0,2); end
+for i=1:size(cameraTags,1)
+    % Preserve alternate capitalizations used by older camera tables.
+    same=strcmpi(tags(:,1),cameraTags{i,1});
+    tags(same,2)=repmat(cameraTags(i,2),nnz(same),1);
+end
+tags=[cameraTags;tags(~ismember(tags(:,1),cameraTags(:,1)),:)];
 end

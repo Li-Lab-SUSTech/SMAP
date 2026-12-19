@@ -163,7 +163,7 @@ for X=1:length(p.xrange)-1
         SXY(X,Y)=struct('cspline',cspline,'Xrangeall',p.xrange+imageRoi(1),'Yrangeall',p.yrange+imageRoi(2),'Xrange',p.xrange([X X+1])+imageRoi(1),...
             'Yrange',p.yrange([Y Y+1])+imageRoi(2),'posind',[X,Y],'EMon',p.emgain,'PSF',{PSF});
         % ZERNIKE fitting taken out, now in calibrate3D_g.m
-         if p.zernikefit.calculatezernike %lu add
+         if isfield(p,'zernikefit') && p.zernikefit.calculatezernike %lu add
             axzernike=axes(uitab(p.tabgroup,'Title','Zernikefit'));
             axPupil=axes(uitab(p.tabgroup,'Title','Pupil'));
             axMode=axes(uitab(p.tabgroup,'Title','ZernikeModel'));
@@ -210,12 +210,11 @@ p.status.String='save calibration';drawnow
 if ~isempty(p.outputfile)
     if p.smap
         parameters.smappos.P=[];
-        trans = parameters.transformation.pack_T_matrice();
-        save(p.outputfile,'SXY','parameters','trans');
+        save(p.outputfile,'SXY','parameters');
     else
-        trans = parameters.transformation.pack_T_matrice();
-        save(p.outputfile,'cspline','parameters','trans');
+        save(p.outputfile,'cspline','parameters');
     end
+    saveCalibrationTransform(p.outputfile,parameters.transformation);
     filefig=strrep(p.outputfile,'.mat','.fig');
     savefig(calibrationfigure,filefig,'compact');
 end

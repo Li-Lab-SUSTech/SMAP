@@ -40,6 +40,7 @@ classdef PeakCombiner<interfaces.WorkflowModule
                     l=loadh5(p.Tfile);
                     T=l.res.T;
                     s=size(T);
+                    obj.transform=[];
                     if length(s)==2 %2Ch
                         obj.transform.T=double(cat(3,eye(3,3),permute(T,[2 ,1]))); % xXXX create transform with that matrix.
                     elseif length(s)==3 %4Pi
@@ -272,7 +273,7 @@ classdef PeakCombiner<interfaces.WorkflowModule
                 ccombined=round(ccombined);
 
                 for k=length(maximas):-1:1
-                    T=obj.transform.T(:,:,k);
+                    T=inv(obj.transform.T(:,:,k));
                     ct=transformT4Pi(ccombined,T,obj.transform.centercoord);
 %                     ct=(T*ccombined')';
                     ct(:,1)=ct(:,1)-roi(1)+driftx(k); %bring back to ROI on camera

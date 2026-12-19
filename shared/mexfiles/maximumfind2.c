@@ -55,6 +55,8 @@ for(i1=1;i1<sy-1;i1+=1) //carful if sx and sy are exchanged
                 (*(img+i1*sx+j1) > *(img+(i1+1)*sx+j1+1)))               
         {
             
+            if (maxind >= maxmax)
+                mexErrMsgIdAndTxt("SMAP:MaximumCapacity", "Maximum output capacity exceeded.");
             *(maxima+maxind)=i1+1;
 //             maxind++;
             *(maxima+maxind+maxmax)=j1+1;

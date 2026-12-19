@@ -70,7 +70,7 @@ if p.makeT || isempty(p.Tfile)
     ph.tabgroup=  uitabgroup(t1);  
     ph.yrange=pr.yrange1;ph.xrange=pr.xrange1;
     ph.filechannel=1;
-    [S1,beadpos1,parameters1]=calibrate3D_gs(ph); 
+    [S1,beadpos1,parameters1]=calibrate3D_g(ph);
 
     %get PSF and positions of beads for channel2
     t2=uitab(tg,'Title','second channel');
@@ -78,7 +78,7 @@ if p.makeT || isempty(p.Tfile)
     ph.tabgroup=  uitabgroup(t2);  
     ph.yrange=pr.yrange2;ph.xrange=pr.xrange2;
     ph.filechannel=2;
-    [S2,beadpos2,parameters2]=calibrate3D_gs(ph);
+    [S2,beadpos2,parameters2]=calibrate3D_g(ph);
 
 
     tt=uitab(tg,'Title','transformation');
@@ -115,7 +115,7 @@ t4=uitab(tg,'Title','global cal');
 ph.tabgroup=  uitabgroup(t4);  
 % ph.yrange=yrange1;ph.xrange=xrange1;
 ph.filelist=p.filelist;
-[S,beadpos,parameters_g]=calibrate3D_gs(ph);
+[S,beadpos,parameters_g]=calibrate3D_g(ph);
 
 % if ~exist('S1','var') %take global one apart...
 % recover S1, S2 dfrom S_glob to ensure same z reference, and PSF from
@@ -151,16 +151,16 @@ else
 end
 SXY_g=S;
 transformation=parameters_g.transformation;
-trans = transformation.pack_T_matrices();
 calibrationfigure=f;
 if ~isempty(p.outputfile)
     if p.smap
         parameters1.smappos.P=[]; parameters2.smappos.P=[]; parameters_g.smappos.P=[];
         parameters_g.parameters1.smappos.P=[];parameters_g.parameters2.smappos.P=[];
-        save(p.outputfile,'SXY','SXY_g','parameters_g','parameters1','parameters2','transformation','trans');
+        save(p.outputfile,'SXY','SXY_g','parameters_g','parameters1','parameters2','transformation');
     else
-        save(p.outputfile,'gausscal','cspline_all','gauss_sx2_sy2','gauss_zfit','cspline','parameters','trans');
+        save(p.outputfile,'gausscal','cspline_all','gauss_sx2_sy2','gauss_zfit','cspline','parameters');
     end
+    saveCalibrationTransform(p.outputfile,transformation);
     filefig=strrep(p.outputfile,'.mat','.fig');
     savefig(calibrationfigure,filefig,'compact');
 end
@@ -278,7 +278,7 @@ ph.ref2=camroi2(1:2);
 pp=getranges(ph);
 transform=interfaces.LocTransformN;
 pt.mirror=[false false]; %ref
-if  contains(ph.Tmode,'translation') %lu 平移
+if  contains(ph.Tmode,'translation') %lu 骞崇Щ
     pt.translation=pp.translationax;
 else
     pt.translation=[false false];
@@ -287,10 +287,10 @@ pt.xrange=pp.xrange1+camroi1(1);
 pt.yrange=pp.yrange1+camroi1(2);
 pt.unit='pixel';
 %pt.type='projective'; %old
-pt.type=ph.Tform; %use from GUI
+pt.type='projective';
 transform.setTransform(1,pt)
 pt.mirror=pp.mirrorax;
-pt.translation=[false false]; %lu 平移
+pt.translation=[false false]; %lu 骞崇Щ
 pt.xrange=pp.xrange2+camroi2(1);
 pt.yrange=pp.yrange2+camroi2(2);
 transform.setTransform(2,pt)

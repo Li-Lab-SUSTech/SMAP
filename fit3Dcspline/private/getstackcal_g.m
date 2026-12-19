@@ -143,10 +143,7 @@ sstack=size(beads(1).stack.image);
     centpsfr=corrPSFr(rangex,rangey,z-1:z+1); %cut out rim from shift    
     minPSFr=min(centpsfr(:),[],'omitnan');
     corrPSFnr=corrPSFr-minPSFr;
-    % intglobalr=mean(sum(sum(corrPSFnr(rangex,rangey,z-1:z+1),1,'omitnan'),2,'omitnan'),'omitnan');
-%request from Yiming 19.8.23: use max
-%     intglobalr=max(sum(sum(corrPSFnr(rangex,rangey,:),1,'omitnan'),2,'omitnan'),'omitnan');
-    intglobalr=max(sum(corrPSFnr(rangex,rangey,:),[1 2],'omitnan'),[], 'omitnan');
+    intglobalr=mean(sum(sum(corrPSFnr(rangex,rangey,z-1:z+1),1,'omitnan'),2,'omitnan'),'omitnan');
     corrPSFnr=corrPSFnr/intglobalr;   
     shiftedstack(1:size(allrois,1),:,:,:)=(shiftedstack(1:size(allrois,1),:,:,:)-minPSFr)/intglobalr;
     corrPSFnr(isnan(corrPSFnr))=0;
@@ -197,8 +194,7 @@ sstack=size(beads(1).stack.image);
         centpsft=corrPSFt(rangex,rangey,z-1:z+1);
         minPSFt=min(centpsft(:),[],'omitnan');
         corrPSFnt=corrPSFt-minPSFt;
-        % intglobalt=mean(sum(sum(corrPSFnt(rangex,rangey,z-1:z+1),1,'omitnan'),2,'omitnan'),'omitnan');
-                intglobalt=max(sum(sum(corrPSFnt(rangex,rangey,:),1,'omitnan'),2,'omitnan'),'omitnan');
+        intglobalt=mean(sum(sum(corrPSFnt(rangex,rangey,z-1:z+1),1,'omitnan'),2,'omitnan'),'omitnan');
         %normalize also by the same as reference!
 %         intglobalt=intglobalr;
         corrPSFnt=corrPSFnt/intglobalr;
@@ -239,9 +235,7 @@ sstack=size(beads(1).stack.image);
         splinefit.PSFsmooth={single(corrPSFhdr)};   
         cspline.mirror=0;
     end
-    if p.z0focus
-        z0reference=getfocusPSF(splinefit.PSFsmooth);
-    end
+
         
         cspline.z0=z0reference;%round((b3_0.dataSize(3)+1)/2);
         cspline.dz=p.dz;
@@ -350,9 +344,9 @@ sstack=size(beads(1).stack.image);
                     corrPSFfitf(:,:,:,1,2)=corrPSFfit(size(corrPSFfit,2)+1:end,:,:);
                 end
                 
-                zref=testfit_spline(corrPSFfitf,cspline.coeff,[0 0],p,{'k','LineWidth',2},ax);
+                zref=testfit_spline(corrPSFfitf,cspline.coeff,[0 0],p,{'k','LineWidth',2},ax,true);
                 testallrois(isnan(testallrois))=0;
-                posbeads=testfit_spline(testallrois,cspline.coeff,shiftxy(beadgood,:),p,{},ax);
+                posbeads=testfit_spline(testallrois,cspline.coeff,shiftxy(beadgood,:),p,{},ax,true);
                 drawnow
                 
                 %add coordinates of rois

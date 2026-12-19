@@ -17,31 +17,45 @@ classdef Intensity2ManyChannels<interfaces.DialogProcessor
         end
         function out=run(obj,p)
             out=[];
-            if obj.processorgui==false || p.assignfield1.Value==1%run from WF
-                p.assignfield1.selection='fit_n2';
-                p.assignfield2.selection='fit_n1';
-            end
-            field1=p.assignfield1.selection;
-            field2=p.assignfield2.selection;
-            dx=obj.imparameters.dx;
-            Nmax=double(ceil(obj.imparameters.max/dx)-2);
             if p.usegrouped
-                n1r=obj.locData.grouploc.(field1);
-                n2r=obj.locData.grouploc.(field2);
+                locs=obj.locData.grouploc;
             else
-                n1r=obj.locData.loc.(field1);
-                n2r=obj.locData.loc.(field2);
+                locs=obj.locData.loc;
             end
-            n1r(n1r<1)=1.5;
-            n2r(n2r<1)=1.5;
+            if ~obj.processorgui || (p.assignfield1.Value==1 && ~isfield(locs,p.assignfield1.selection))
+                field1='fit_n2';
+                field2='fit_n1';
+            else
+                field1=p.assignfield1.selection;
+                field2=p.assignfield2.selection;
+            end
+            if ~isfield(locs,field1) || ~isfield(locs,field2)
+                out.error='Select two intensity fields present in the localization data.';
+                return
+            end
+            % Run can be the first action after fitting or restoring saved polygons.
+            roi_callback(0,0,obj,0,field1,field2,p.usegrouped);
+            if isempty(obj.rois) || all(cellfun(@isempty,obj.rois))
+                out.error='Draw a color ROI with ROI 1 or ROI 2, or load saved ROIs, then click Run.';
+                return
+            end
+            dx=obj.imparameters.dx;
+            Nmax=double(ceil(obj.imparameters.max/dx));
+            if ~isscalar(Nmax) || ~isfinite(Nmax) || Nmax<1
+                out.error='No usable intensities in the current histogram. Check the fields, layers and image ROI.';
+                return
+            end
+            n1r=locs.(field1);
+            n2r=locs.(field2);
+            n1r(n1r<1)=1;
+            n2r(n2r<1)=1;
             n1=log10(n1r)/dx;
             n2=log10(n2r)/dx;
-            n1(n1<1)=1.5;
-            n2(n2<1)=1.5;
+            n1(n1<1)=1;
+            n2(n2<1)=1;
             n1(n1>Nmax)=Nmax;
             n2(n2>Nmax)=Nmax;
 
-            roi_callback(0,0,obj,0);
             channel=n1*0;
             for k=1:length(obj.rois)
                 if ~isempty(obj.rois{k})
@@ -49,7 +63,7 @@ classdef Intensity2ManyChannels<interfaces.DialogProcessor
                     ypol=obj.rois{k}.Position(:,2)/dx;
                     
                     imbw=poly2mask(xpol,ypol,Nmax,Nmax);
-                    linind=sub2ind(size(imbw),ceil(n1),ceil(n2));
+                    linind=sub2ind(size(imbw),round(n1),round(n2));
                     outside=isnan(linind);
                     linind(outside)=1;
                     ischannel=imbw(linind);
@@ -180,13 +194,13 @@ end
 
 end
 
-function roi_callback(a,b,obj,channel)
+function roi_callback(a,b,obj,channel,varargin)
 if channel==3
     channel=obj.getSingleGuiParameter('chN');
 end
 %channel==0; only draw
 
-[n1,n2]=getintensities(obj);
+[n1,n2]=getintensities(obj,varargin{:});
 % f=figure(944);
 % ax=gca;
 ax=obj.initaxis('n1 vs n2');
@@ -227,7 +241,7 @@ obj.rois{channel}.Position=src.Position;
 end
 
 function drawhistogram(obj,ax,n1,n2,islog)
-mx=(max(quantile(n1,.99995), quantile(n2,.99995)))*1.1;
+mx=(max(quantile(n1,.99995), quantile(n2,.99995)));
 % m0=(min(quantile(n1,.005), quantile(n2,.005)));
 
 dp=0.02;
@@ -235,6 +249,10 @@ m0=-dp;
 obj.imparameters.min=m0;
 obj.imparameters.max=mx;
 obj.imparameters.dx=dp;
+if ~isscalar(mx) || ~isfinite(mx)
+    cla(ax);
+    return
+end
 
 range=m0:dp:mx;
 
@@ -253,11 +271,14 @@ xlabel(ax,'Intensity in target channel (2), logarithmic scale')
 ylabel(ax,'Intensity in reference channel (1), logarithmic scale')
 
 end
-function [n1,n2]=getintensities(obj)
-field1=obj.getSingleGuiParameter('assignfield1').selection;
-field2=obj.getSingleGuiParameter('assignfield2').selection;
+function [n1,n2]=getintensities(obj,field1,field2,usegrouped)
+if nargin==1
+    field1=obj.getSingleGuiParameter('assignfield1').selection;
+    field2=obj.getSingleGuiParameter('assignfield2').selection;
+    usegrouped=obj.getSingleGuiParameter('usegrouped');
+end
 
-[ll,ind]=obj.locData.getloc({'xnm',field1,field2},'Position','roi','layer',find(obj.getPar('sr_layerson')),'removeFilter','channel','grouping',obj.getSingleGuiParameter('usegrouped'));
+[ll,ind]=obj.locData.getloc({'xnm',field1,field2},'Position','roi','layer',find(obj.getPar('sr_layerson')),'removeFilter','channel','grouping',usegrouped);
 n1r=(ll.(field1));
 n2r=(ll.(field2));
 n1r(n1r<1)=1;

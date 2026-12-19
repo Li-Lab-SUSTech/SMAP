@@ -45,7 +45,7 @@ void mexFunction(int nlhs, mxArray *plhs[],	int	nrhs, const	mxArray	*prhs[]) {
 	float *varim=0;
 
 	//Spline
-	int spline_xsize, spline_ysize, spline_zsize;
+	int spline_xsize = 0, spline_ysize = 0, spline_zsize = 0;
 	float *coeff=0,*d_coeff=0;
 	const mwSize *datasize_spline;
 	//const int *datasize_spline;
@@ -66,11 +66,10 @@ void mexFunction(int nlhs, mxArray *plhs[],	int	nrhs, const	mxArray	*prhs[]) {
 #endif
 
 
-	//input checks
-	//if (nrhs<2)
-	//	mexErrMsgIdAndTxt("CPUmleFit_LM:WrongNoArgs","Inputs must include: CPUmleFit_LM(data,fittype,iterations,startparameter,var,silent) !\n");
-	//else
-	//{
+	if (nrhs < 6 || nlhs != 3)
+		mexErrMsgIdAndTxt("MultiChannel:ArgumentCount", "The fitter needs at least six inputs and three outputs.");
+	if (mxGetNumberOfDimensions(prhs[0]) != 4)
+		mexErrMsgIdAndTxt("MultiChannel:ImageDimensions", "Expected an x-by-y-by-ROI-by-channel image stack.");
 	if (mxGetClassID(prhs[0])!=mxSINGLE_CLASS)
 		mexErrMsgIdAndTxt("CPUmleFit_LM_MultiChannel:WrongDataType","Data must be comprised of single floats!\n");
 
@@ -137,17 +136,13 @@ void mexFunction(int nlhs, mxArray *plhs[],	int	nrhs, const	mxArray	*prhs[]) {
 
 
 	if (nrhs > 8) {
+		if (!mxIsSingle(prhs[8]) || mxIsComplex(prhs[8]) || mxGetNumberOfElements(prhs[8]) < (mwSize)Nfitraw)
+			mexErrMsgIdAndTxt("MultiChannel:InitialZ", "Expected a real single initial z for each ROI.");
 		initZall = (float*)mxGetData(prhs[8]);
-	}
-	else {
-		initZall = (float*)malloc(Nfitraw * sizeof(float));
-		if (initZall) {
-			for (int i = 0; i < Nfitraw; i++) {
-				initZall[i - 1] = spline_zsize / 2.0f;
-			}
-		}
-		//memset(initZall, spline_zsize / 2.0f, Nfitraw * sizeof(float));
-
+	} else {
+		initZall = (float*)mxMalloc(Nfitraw * sizeof(float));
+		for (int i = 0; i < Nfitraw; i++)
+			initZall[i] = spline_zsize / 2.0f;
 	}
 
 	if (silent == 0)
@@ -271,5 +266,7 @@ case 2:
 		//mexPrintf("Clean up from GPU %f seconds\n", (double)(stop.QuadPart-start.QuadPart)/freq.QuadPart);
 	}
     #endif 
+	if (nrhs <= 8)
+		mxFree(initZall);
 	return;
 }

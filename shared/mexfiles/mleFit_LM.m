@@ -40,28 +40,9 @@ function [P,CRLB,LogL]=mleFit_LM(varargin)
 
 P=[];CRLB=[];LogL=[]; %in case the function exits early
 narginh=nargin;
-%determine of it runs on GPU, otherwise use CPU as default
+% Use the reference-compatible NoRestrict MEX on Windows.
 persistent fitter
-% fitter = 2;
 allfitters={@GPUmleFit_LM_NoRestrict,@CPUmleFit_LM};
-allfittersnames={'GPUmleFit_LM_NoRestrict','CPUmleFit_LM'};
-if isempty(fitter)
-    testim=single(varargin{1}(:,:,1));
-    for k=1:length(allfitters)
-        try
-            allfitters{k}(testim,1);
-            fitter=k;
-            break
-        catch err
-            % fitter did not work
-        end
-    end
-    disp(['using: ' char(allfitters{fitter})]);
-end
-
-if isempty(fitter)
-    error('No working GPU or CPU fitter found.')
-end
 
 %convert all parameters to the correct format
 imagestack=single(varargin{1});
@@ -124,11 +105,28 @@ end
 if fitmode ==6
     fitmode = 5;
 end
-[P,CRLB,LogL]=allfitters{fitter}(imagestack,fitmode, iterations,fitpar,varmap,silent,zstart(1));
+% Select with a complete fit call. Native MEX fitters write three outputs.
+args={imagestack,fitmode,iterations,fitpar,varmap,silent,zstart(1)};
+if isempty(fitter)
+    try
+        [P,CRLB,LogL]=callfitter(allfitters{1},args{:});
+        fitter=1;
+    catch gpuError
+        try
+            [P,CRLB,LogL]=callfitter(allfitters{2},args{:});
+            fitter=2;
+        catch cpuError
+            rethrow(addCause(cpuError,gpuError));
+        end
+    end
+    disp(['using: ' func2str(allfitters{fitter})]);
+else
+    [P,CRLB,LogL]=callfitter(allfitters{fitter},args{:});
+end
 
 if length(zstart)>1
     for k=2:length(zstart)
-        [Ph,CRLBh,LogLh]=allfitters{fitter}(imagestack,fitmode, iterations,fitpar,varmap,silent,zstart(k));
+        [Ph,CRLBh,LogLh]=callfitter(allfitters{fitter},imagestack,fitmode, iterations,fitpar,varmap,silent,zstart(k));
 %         indbettero=LogLh<LogL;
         indbetter=LogLh-LogL>1e-8; %copy only everything if LogLh increases by more than rounding error.
         P(indbetter,:)=Ph(indbetter,:);
@@ -159,5 +157,5 @@ end
 % \end{tabular}
 % </latex>
 % 
- clear(allfittersnames{fitter})
+% Keep the native fitter and its CUDA runtime loaded between batches.
 

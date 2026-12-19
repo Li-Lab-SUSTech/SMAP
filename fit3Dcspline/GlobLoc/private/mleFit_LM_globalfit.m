@@ -52,20 +52,6 @@ Nfits = size(imstack,3);
 persistent fitter
 allfitters={@GPUmleFit_LM_MultiChannel,@CPUmleFit_LM_MultiChannel};
 allfittersnames={'GPUmleFit_LM_MultiChannel','CPUmleFit_LM_MultiChannel'};
-if isempty(fitter)
-    for k=1:length(allfitters)
-        try
-%             allfitters{k}(ones(7,7,1,2,'single'),single([1 1 1 0 0]),varargin{4},zeros(5,2));
-            allfitters{k}(imstack,fittype,shared,iterations,splinecoeff,channelshift);
-            fitter=k;
-            break
-        catch err
-            % fitter did not work
-        end
-    end
-    disp(['using: ' char(allfitters{fitter})]);
-end
-
 if nargin>6 && ~isempty(varargin{7})
     varmap=single(varargin{7});
 else
@@ -83,12 +69,33 @@ if nargin>8 && ~isempty(varargin{9})&& (fittype==2)
 elseif (fittype==2)
     zstart=repmat(single(coeffsize(3)/2),[Nfits,1]);
 else
-    zstart=0;
+    zstart=zeros(Nfits,1,'single');
 end
 
 
-[P,CRLB,LogL]=allfitters{fitter}(imstack,fittype,shared,iterations,splinecoeff,channelshift,varmap,silent,zstart(:,1));
-
+if size(zstart,1)==1 && Nfits>1
+    zstart=repmat(zstart,Nfits,1);
+end
+if size(zstart,1)~=Nfits
+    error('Expected one initial z per ROI for each starting position.');
+end
+args={imstack,fittype,shared,iterations,splinecoeff,channelshift,varmap,silent,zstart(:,1)};
+if isempty(fitter)
+    try
+        [P,CRLB,LogL]=allfitters{1}(args{:});
+        fitter=1;
+    catch gpuError
+        try
+            [P,CRLB,LogL]=allfitters{2}(args{:});
+            fitter=2;
+        catch cpuError
+            rethrow(addCause(cpuError,gpuError));
+        end
+    end
+    disp(['using: ' allfittersnames{fitter}]);
+else
+    [P,CRLB,LogL]=allfitters{fitter}(args{:});
+end
 
 if size(zstart,2)>1
     for k=2:size(zstart,2)

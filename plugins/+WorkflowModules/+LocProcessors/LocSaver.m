@@ -278,6 +278,10 @@ classdef LocSaver<interfaces.WorkflowModule
                 obj.setPar('mainfile',mainfile);
                 [path,file]=fileparts(filename);
 
+                output=data;
+                if isempty(obj.locDatatemp.loc.xnm)
+                    return
+                end
                 try
                 imageout=makeSRimge(obj,obj.locDatatemp);
                 options.comp='jpeg';
@@ -289,7 +293,6 @@ classdef LocSaver<interfaces.WorkflowModule
                 catch err
                     err
                 end
-                output=data;
             end
             
         end

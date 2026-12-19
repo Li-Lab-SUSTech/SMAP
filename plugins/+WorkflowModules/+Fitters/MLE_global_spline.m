@@ -2,7 +2,6 @@ classdef MLE_global_spline<interfaces.WorkflowFitter
 %     Global fitter for multiple channels.
     properties
         fitpar
-        varmap
     end
     methods
         function obj=MLE_global_spline(varargin)
@@ -14,10 +13,24 @@ classdef MLE_global_spline<interfaces.WorkflowFitter
         function pard=guidef(obj)
             pard=guidef(obj);
         end
+        function setGuiParameters(obj,p,varargin)
+            % Normalize the saved two-item Debug menu to the Shiwei layout.
+            % Its Spline entry must also show the calibration controls.
+            if isstruct(p) && isfield(p,'fitmode') && isstruct(p.fitmode) && ...
+                    all(isfield(p.fitmode,{'String','Value'}))
+                modes=cellstr(p.fitmode.String);
+                if isequal(modes(:),{'PSF free';'Spline'})
+                    definition=obj.guidef;
+                    p.fitmode.String=definition.fitmode.object.String;
+                    modeValues=[2 5];
+                    p.fitmode.Value=modeValues(p.fitmode.Value);
+                end
+            end
+            setGuiParameters@interfaces.WorkflowFitter(obj,p,varargin{:});
+        end
         function fitinit(obj)
             obj.infofields={'xpix','ypix','ID','dx','dy'};
             obj.fitpar=getfitpar(obj);
-            obj.fitpar=ensure_dualfit_debug_defaults(obj,obj.fitpar);
             switch obj.fitpar.mode
                 case '4pi'
                     fitterpath=[fileparts(obj.getPar('maindirectory')) filesep 'ries-private' filesep 'PSF4Pi'];
@@ -27,9 +40,11 @@ classdef MLE_global_spline<interfaces.WorkflowFitter
                     obj.fitpar.link=obj.fitpar.link([2 1 4 5 3 6]);
                     obj.fitpar.fitfunction=@mleFit_LM_4Pi;
                 case 'Gauss'
-                     obj.fitpar.fitfunction=@mleFit_LM_global;
+                     obj.fitpar.fitfunction=@mleFit_LM_global_gauss;
+                     disp('only implemented for symmetric Gauss: fittype=2');
                 otherwise
                     obj.fitpar.fitfunction=@mleFit_LM_global; %later: include single channel, decide here
+%                     GPUmleFit_LM_MultiChannel_Gauss
             end
              transform=obj.getPar('loc_globaltransform');
              
@@ -47,7 +62,7 @@ classdef MLE_global_spline<interfaces.WorkflowFitter
             roisize=obj.getPar('loc_ROIsize');
             obj.numberInBlock=round(obj.fitpar.roisperfit*100/roisize^2/12)*12;
             
-            if obj.fitpar.fitmode==2           
+            if obj.fitpar.fitmode==5 ||obj.fitpar.fitmode==6
                 obj.fitpar.mirrorstack=false; %later: remove completely
                 p=obj.getAllParameters;
                 if p.overwritePixelsize
@@ -67,12 +82,15 @@ classdef MLE_global_spline<interfaces.WorkflowFitter
         end
 
         function locs=fit(obj,imstack,stackinfo)
-            if  obj.fitpar.fitmode==2
+            if obj.fitpar.fitmode==3
+                X=stackinfo.X;Y=stackinfo.Y;
+                obj.fitpar.zparhere=[obj.fitpar.zpar{X,Y}(:)];
+            elseif obj.fitpar.fitmode==5 || obj.fitpar.fitmode==6
                 X=stackinfo.X;Y=stackinfo.Y;
                 obj.fitpar.splinefithere=[obj.fitpar.splinefit{X,Y}(:)];
             end
-            if obj.fitpar.isscmos
-                varstack=getvarmap(obj,stackinfo,size(imstack,1));
+            if obj.fitpar.issCMOS
+                varstack=getvarmap(obj.fitpar.varmap,stackinfo,size(imstack,1));
             else
                 varstack=0;
             end
@@ -81,12 +99,8 @@ classdef MLE_global_spline<interfaces.WorkflowFitter
                      out=fitwrapper_4pi(imstack,obj.fitpar,stackinfo,varstack);
                      locs=fit2locs_4pi(out,stackinfo,obj.fitpar,imstack);
                 otherwise
-                    if length(stackinfo)>1
-                        out=fitwrapper_global_newT(imstack,obj.fitpar,stackinfo,varstack);
-                    else
-                        out=fitwrapper_global(imstack,obj.fitpar,stackinfo,varstack);
-                    end
-                    locs=fit2locs_global(out,stackinfo,obj.fitpar,imstack);
+            out=fitwrapper_global(imstack,obj.fitpar,stackinfo,varstack);
+            locs=fit2locs_global(out,stackinfo,obj.fitpar,imstack);
             end
         end
 
@@ -115,17 +129,17 @@ classdef MLE_global_spline<interfaces.WorkflowFitter
     end
 end
 
-% function loadscmos_callback(a,b,obj)
-% fs=obj.getSingleGuiParameter('scmosfile');
-% if isempty(fs)
-%     fs='*.*';
-% end
-% [file,pfad]=uigetfile(fs);
-% if file
-%     obj.setGuiParameters(struct('scmosfile',[pfad file]))
-% end
-% 
-% end
+function loadscmos_callback(a,b,obj)
+fs=obj.getSingleGuiParameter('scmosfile');
+if isempty(fs)
+    fs='*.*';
+end
+[file,pfad]=uigetfile(fs);
+if file
+    obj.setGuiParameters(struct('scmosfile',[pfad file]))
+end
+
+end
 
 
 function locs=fit2locs_global(results,stackinfo,fitpar,image)
@@ -143,16 +157,13 @@ dn=ceil((s(1)-1)/2)*v1;
 
 shiftx=0;%-0.5; %deviation from ground truth
 shifty=0;%-0.5;
-posx=stackinfo(1).xpix(results.indused)+shiftx;
-posy=stackinfo(1).ypix(results.indused)+shifty;
-frame=stackinfo(1).frame(results.indused);
+posx=stackinfo.xpix(results.indused)+shiftx;
+posy=stackinfo.ypix(results.indused)+shifty;
+frame=stackinfo.frame(results.indused);
 P=results.P;
 EMexcess=fitpar.EMexcessNoise;
 CRLB=results.CRLB;
 LogL=results.LogL;
-color=results.color;
-llsecond=results.llsecond;
-
            CRLB(isnan(CRLB))= 0; %XXXXXXXXX
            LogL(isnan(LogL))= 0; %XXXXXXXXX
            CRLB((CRLB)<0)= 0; %XXXXXXXXX
@@ -183,9 +194,6 @@ switch fitpar.mode
         namesav={'ypix','xpix','PSFxpix','phot'};
     
     case {'Spline','cspline'}
-        if ~isfield(fitpar.splinefithere,'normf')
-            fitpar.splinefithere.normf=[1 1];
-        end
         fac{4}=EMexcess*fitpar.splinefithere.normf;
         fac{5}=EMexcess;
         faccrlb{4}=EMexcess;
@@ -195,13 +203,9 @@ switch fitpar.mode
         faccrlb{3}=fitpar.dz*fitpar.refractive_index_mismatch;
         names={'ypix','xpix','znm','phot','bg'};
         namesav={'ypix','xpix','znm','phot'};
-         sx=1*v1;
-        locs.PSFxpix=sx;
-        locs.PSFypix=sx;
-
 end
-
 namesphot={'bg','phot'};
+
 % locs.phot=P(:,4)*EMexcess;
 % locs.bg=P(:,5)*EMexcess;
 
@@ -212,6 +216,9 @@ locs.logLikelihood=LogL;%/sum(fitpar.weightsch);
 locs.peakfindx=posx;
 locs.peakfindy=posy;
 
+         sx=1*v1;
+        locs.PSFxpix=sx;
+        locs.PSFypix=sx;
 % end
 
 % fac and faccrlb should be of length(channels). Then use for each channel.
@@ -275,26 +282,6 @@ for k=1:length(names)
     end
 end
 locs.iterations=P(:,end);
-if ~isempty(color)
-    locs.color=color;
-    locs.channel=color;
-    locs.LLsecond=llsecond;
-end
-maybe_dump_dualfit_debug(fitpar,'fit2locs_global',struct(...
-    'frame',frame,...
-    'peakfindx',posx,...
-    'peakfindy',posy,...
-    'P',P,...
-    'CRLB',CRLB,...
-    'LogL',LogL,...
-    'xpix',getfield_ifexists(locs,'xpix'),...
-    'ypix',getfield_ifexists(locs,'ypix'),...
-    'znm',getfield_ifexists(locs,'znm'),...
-    'phot1',getfield_ifexists(locs,'phot1'),...
-    'phot2',getfield_ifexists(locs,'phot2'),...
-    'xnm',getfield_ifexists(locs,'xnm'),...
-    'ynm',getfield_ifexists(locs,'ynm'),...
-    'locprecnm',getfield_ifexists(locs,'locprecnm')));
 global testloc
 testloc=locs;
 end
@@ -405,6 +392,8 @@ end
 function out=fitwrapper_global(imstack,fitpar,stackinfo,varstack)
 numberOfChannels=2;
 nfits=ceil(size(imstack,3)/numberOfChannels);
+npar=5;
+
 
 s=size(imstack);
 if length(s)==2 
@@ -414,23 +403,25 @@ if s(3)<numberOfChannels  %sorting: needs at least two
     out=[];
  return
 end
-
+% fitpar=obj.fitpar;
 EMexcess=fitpar.EMexcessNoise;
 if isempty(EMexcess)
     EMexcess=1;
 end
          
-channelshift=zeros(2,2,(nfits)); %only pass on for x,y
-channelshift(1,1,:)=stackinfo.dy(1:numberOfChannels:end); %for nonrounding
-channelshift(2,1,:)=stackinfo.dx(1:numberOfChannels:end);
-channelshift(1,2,:)=stackinfo.dy(2:numberOfChannels:end);
-channelshift(2,2,:)=stackinfo.dx(2:numberOfChannels:end);
+dT=zeros(npar,2,(nfits));
+dT(1,1,:)=stackinfo.dy(1:numberOfChannels:end); %for nonrounding
+dT(2,1,:)=stackinfo.dx(1:numberOfChannels:end);
+
+dT(1,2,:)=stackinfo.dy(2:numberOfChannels:end);
+dT(2,2,:)=stackinfo.dx(2:numberOfChannels:end);
+
+disp('check MLE_globalspline')
 
 imfit(:,:,:,1)=imstack(:,:,1:numberOfChannels:end);
 if isfield(fitpar,'mirrorud') && fitpar.mirrorud
     imfit(:,:,:,2)=imstack(end:-1:1,:,2:numberOfChannels:end);
-    channelshift(1,2,:)=-channelshift(1,2,:);
-    mirr=2;
+    dT(1,2,:)=-dT(1,2,:);
 elseif isfield(fitpar,'mirror')  %now only mirror channel two!
     mirr=fitpar.mirror{2};
     if length(mirr)>1
@@ -441,266 +432,105 @@ elseif isfield(fitpar,'mirror')  %now only mirror channel two!
             imfit(:,:,:,2)=imstack(:,:,2:numberOfChannels:end);
         case 1 %righ-left mirror
             imfit(:,:,:,2)=imstack(:,end:-1:1,2:numberOfChannels:end);
-            channelshift(2,2,:)=-channelshift(2,2,:);
+            dT(2,2,:)=-dT(2,2,:);
         case 2 %up-down mirror
             imfit(:,:,:,2)=imstack(end:-1:1,:,2:numberOfChannels:end);
-            channelshift(1,2,:)=-channelshift(1,2,:);
+            dT(1,2,:)=-dT(1,2,:);
     end
+
+
 else
     imfit(:,:,:,2)=imstack(:,:,2:numberOfChannels:end);
 end
 
-if fitpar.isscmos %mirror varmap if required
-    varfit(:,:,:,1)=varstack(:,:,1:numberOfChannels:end);
-    mirr=fitpar.mirror{2};
-    if length(mirr)>1
-        mirr=mirr(1)+2*mirr(2);
-    end
-    switch mirr
-        case 0 %no mirror
-            varfit(:,:,:,2)=varstack(:,:,2:numberOfChannels:end);
-        case 1 %righ-left mirror
-            varfit(:,:,:,2)=varstack(:,end:-1:1,2:numberOfChannels:end);
-        case 2 %up-down mirror
-            varfit(:,:,:,2)=varstack(end:-1:1,:,2:numberOfChannels:end);
-    end
-else 
-    varfit=[];
-end
-
-
 if fitpar.weightsch(1)~=1
     imfit(:,:,:,1)=imfit(:,:,:,1)*fitpar.weightsch(1);
-    varfit(:,:,:,1)=varfit(:,:,:,1)*fitpar.weightsch(1);
 end
 if fitpar.weightsch(2)~=1
     imfit(:,:,:,2)=imfit(:,:,:,2)*fitpar.weightsch(2);
-    varfit(:,:,:,2)=varfit(:,:,:,2)*fitpar.weightsch(2);
 end
 
 numframes=size(imfit,3); 
-sharedA=fitpar.link(1:5)';
-out.indused=1:numberOfChannels:numframes*numberOfChannels;   
-%imstack, fittype, sharedflag, iterations, spline coefficients, channelshift,
-%cmos varmap, silent,zstart,photratios
-
-arguments{1}=imfit/EMexcess; %imagestack
-arguments{3}=uint32(sharedA);
-arguments{4}=uint32(fitpar.iterations);
-arguments{6}=single(channelshift);
-arguments{7}=varfit; %sCMOS varmap
-arguments{8}=1; %silent
-
+sharedA = repmat(int32(fitpar.link(1:5)'),[1 numframes]);
+out.indused=1:numberOfChannels:numframes*numberOfChannels;   %XXXXXXX check. Wrong? results shoud be only displayed in one channel
 
 switch fitpar.mode
     case 'Gauss'
-        arguments{2}=uint32(1);
-        arguments{5}=single(fitpar.PSFx0);
-        arguments{9}=[];
-        arguments{10}=fitpar.PhotonRatios;
-    case {'Spline','cspline'}
+        arguments{1}=imfit/EMexcess;
         arguments{2}=uint32(2);
-        arguments{5}=single(fitpar.splinefithere.coeff);    
-        arguments{9}=fitpar.zstart/fitpar.dz;
-        arguments{10}=fitpar.PhotonRatios/fitpar.splinefithere.normf(2);
+        arguments{3}=uint32(sharedA);
+        arguments{4}=uint32(fitpar.iterations);
+        arguments{5}=single(fitpar.PSFx0);
+        arguments{6}=single(dT); %XXXXXXXXXX
+        %imstack, sharedflag, iterations, spline coefficients, channelshift,
+        %fitmode, varmap
+%         arguments{6}=fitpar.fitmode;
+%         arguments{7}=fitpar.zstart/fitpar.dz;
+    case {'Spline','cspline'}
+        arguments{1}=imfit/EMexcess;
+        arguments{2}=sharedA;
+        arguments{3}=fitpar.iterations;
+        arguments{4}=single(fitpar.splinefithere.coeff);
+        arguments{5}=single(dT); %XXXXXXXXXX
+        %imstack, sharedflag, iterations, spline coefficients, channelshift,
+        %fitmode, varmap
+%         arguments{6}=fitpar.fitmode;
+        arguments{6}=fitpar.zstart/fitpar.dz;
     otherwise
         disp('fitmode not implemented for global fitting')
 end
 
-[P, CRLB, LogL, color,llsecond]=fitpar.fitfunction(arguments{:});
+[P CRLB LogL]=fitpar.fitfunction(arguments{:});
+
 
 %subtract dT for y
 if fitpar.link(1)
-    P(:,1)=P(:,1)+squeeze(channelshift(1,1,:));
+    P(:,1)=P(:,1)+squeeze(dT(1,1,:));
     ind2=1;
 else
-    P(:,1)=P(:,1)+squeeze(channelshift(1,1,:));
-    P(:,2)=P(:,2)+squeeze(channelshift(1,1,:));
+    P(:,1)=P(:,1)+squeeze(dT(1,1,:));
+    P(:,2)=P(:,2)+squeeze(dT(1,1,:));
     ind2=2;
 end
 
 %subtract dT for x
 if fitpar.link(2)
-    P(:,ind2+1)=P(:,ind2+1)+squeeze(channelshift(2,1,:));
+    P(:,ind2+1)=P(:,ind2+1)+squeeze(dT(2,1,:));
 else
-    P(:,ind2+1)=P(:,ind2+1)+squeeze(channelshift(2,1,:));
-    P(:,ind2+2)=P(:,ind2+2)+squeeze(channelshift(2,1,:));
+    P(:,ind2+1)=P(:,ind2+1)+squeeze(dT(2,1,:));
+    P(:,ind2+2)=P(:,ind2+2)+squeeze(dT(2,1,:));
 end
+
+% [PG,CRLBG, LLG] =  GPUmleFit_LM_MultiChannel_Gauss(d_data,2 (fitmode),uint32(sharedA),iterations,single(PSFstart),single(dT));
+
+
+% [P, CRLB,LogL, res]=CPUmleFit_LM_MultiChannel_R(arguments{:});
+% htot=P(:,8)
+%
+% arguments{5}=varstack;
+% arguments{6}=1;
+%
+%     switch fitpar.fitmode
+%         case {1,2,4} %fix
+%             arguments{4}=fitpar.PSFx0;
+%             arguments{1}=single(imstack/EMexcess);
+% %         case 2 %free
+%         case 3 %z
+%             arguments{1}=single(imstack/EMexcess);
+%             arguments{4}=single(fitpar.zparhere);
+% %         case 4 %sx sy
+%         case {5,6} %spline
+%             if fitpar.mirrorstack
+%                 arguments{1}=single(imstack(:,end:-1:1,:)/EMexcess);
+%             else
+%                 arguments{1}=single(imstack/EMexcess);
+%             end
+%             arguments{4}=single(fitpar.splinefithere.cspline.coeff);
+%     end
 
 out.P=P;
 out.CRLB=CRLB;
-out.LogL=LogL;
-out.color=color;
-out.llsecond=llsecond;
-maybe_dump_dualfit_debug(fitpar,'fitwrapper_global_newT',struct(...
-    'imfit',imfit,...
-    'channelshift',channelshift,...
-    'sharedA',sharedA,...
-    'zstart',arguments{9},...
-    'photon_ratios',arguments{10},...
-    'frame_ch1',stackinfo.frame(1:numberOfChannels:end),...
-    'frame_ch2',stackinfo.frame(2:numberOfChannels:end),...
-    'xpix_ch1',stackinfo.xpix(1:numberOfChannels:end),...
-    'xpix_ch2',stackinfo.xpix(2:numberOfChannels:end),...
-    'ypix_ch1',stackinfo.ypix(1:numberOfChannels:end),...
-    'ypix_ch2',stackinfo.ypix(2:numberOfChannels:end),...
-    'dx_ch1',stackinfo.dx(1:numberOfChannels:end),...
-    'dx_ch2',stackinfo.dx(2:numberOfChannels:end),...
-    'dy_ch1',stackinfo.dy(1:numberOfChannels:end),...
-    'dy_ch2',stackinfo.dy(2:numberOfChannels:end),...
-    'P',P,...
-    'CRLB',CRLB,...
-    'LogL',LogL,...
-    'color',color,...
-    'llsecond',llsecond));
-end
- 
-function out=fitwrapper_global_newT(imstack,fitpar,stackinfo,varstack)
-numberOfChannels=length(stackinfo);
-nfits=size(imstack,3);
-imfit=imstack;
-
-EMexcess=fitpar.EMexcessNoise;
-if isempty(EMexcess)
-    EMexcess=1;
-end
-         
-channelshift=zeros(2,2,(nfits)); %only pass on for x,y
-channelshift(1,1,:)=stackinfo(1).dy; %for nonrounding
-channelshift(2,1,:)=stackinfo(1).dx;
-channelshift(1,2,:)=stackinfo(2).dy;
-channelshift(2,2,:)=stackinfo(2).dx;
-
-% imfit(:,:,:,1)=imstack(:,:,1:numberOfChannels:end);
-% if isfield(fitpar,'mirrorud') && fitpar.mirrorud
-%     imfit(:,:,:,2)=imstack(end:-1:1,:,2:numberOfChannels:end);
-%     channelshift(1,2,:)=-channelshift(1,2,:);
-%     mirr=2;
-% elseif isfield(fitpar,'mirror')  %now only mirror channel two!
-%     mirr=fitpar.mirror{2};
-%     if length(mirr)>1
-%         mirr=mirr(1)+2*mirr(2);
-%     end
-%     switch mirr
-%         case 0 %no mirror
-%             imfit(:,:,:,2)=imstack(:,:,2:numberOfChannels:end);
-%         case 1 %righ-left mirror
-%             imfit(:,:,:,2)=imstack(:,end:-1:1,2:numberOfChannels:end);
-%             channelshift(2,2,:)=-channelshift(2,2,:);
-%         case 2 %up-down mirror
-%             imfit(:,:,:,2)=imstack(end:-1:1,:,2:numberOfChannels:end);
-%             channelshift(1,2,:)=-channelshift(1,2,:);
-%     end
-% else
-%     imfit(:,:,:,2)=imstack(:,:,2:numberOfChannels:end);
-% end
-
-% if fitpar.isscmos %mirror varmap if required
-%     varfit(:,:,:,1)=varstack(:,:,1:numberOfChannels:end);
-%     mirr=fitpar.mirror{2};
-%     if length(mirr)>1
-%         mirr=mirr(1)+2*mirr(2);
-%     end
-%     switch mirr
-%         case 0 %no mirror
-%             varfit(:,:,:,2)=varstack(:,:,2:numberOfChannels:end);
-%         case 1 %righ-left mirror
-%             varfit(:,:,:,2)=varstack(:,end:-1:1,2:numberOfChannels:end);
-%         case 2 %up-down mirror
-%             varfit(:,:,:,2)=varstack(end:-1:1,:,2:numberOfChannels:end);
-%     end
-% else 
-    varfit=[];
-% end
-
-
-if fitpar.weightsch(1)~=1
-    imfit(:,:,:,1)=imfit(:,:,:,1)*fitpar.weightsch(1);
-%     varfit(:,:,:,1)=varfit(:,:,:,1)*fitpar.weightsch(1);
-end
-if fitpar.weightsch(2)~=1
-    imfit(:,:,:,2)=imfit(:,:,:,2)*fitpar.weightsch(2);
-%     varfit(:,:,:,2)=varfit(:,:,:,2)*fitpar.weightsch(2);
-end
-
-numframes=size(imfit,3); 
-sharedA=fitpar.link(1:5)';
-out.indused=1:numframes;   
-%imstack, fittype, sharedflag, iterations, spline coefficients, channelshift,
-%cmos varmap, silent,zstart,photratios
-
-arguments{1}=imfit/EMexcess; %imagestack
-arguments{3}=uint32(sharedA);
-arguments{4}=uint32(fitpar.iterations);
-arguments{6}=single(channelshift);
-arguments{7}=varfit; %sCMOS varmap
-arguments{8}=1; %silent
-
-
-switch fitpar.mode
-    case 'Gauss'
-        arguments{2}=uint32(1);
-        arguments{5}=single(fitpar.PSFx0);
-        arguments{9}=[];
-        arguments{10}=fitpar.PhotonRatios;
-    case {'Spline','cspline'}
-        arguments{2}=uint32(2);
-        arguments{5}=single(fitpar.splinefithere.coeff);    
-        arguments{9}=fitpar.zstart/fitpar.dz;
-        if ~isfield(fitpar.splinefithere,'normf')
-            fitpar.splinefithere.normf=[1 1];
-        end
-        arguments{10}=fitpar.PhotonRatios/fitpar.splinefithere.normf(2);
-    otherwise
-        disp('fitmode not implemented for global fitting')
-end
-
-[P, CRLB, LogL, color,llsecond]=fitpar.fitfunction(arguments{:});
-
-%subtract dT for y
-if fitpar.link(1)
-    P(:,1)=P(:,1)+squeeze(channelshift(1,1,:));
-    ind2=1;
-else
-    P(:,1)=P(:,1)+squeeze(channelshift(1,1,:));
-    P(:,2)=P(:,2)+squeeze(channelshift(1,1,:));
-    ind2=2;
-end
-
-%subtract dT for x
-if fitpar.link(2)
-    P(:,ind2+1)=P(:,ind2+1)+squeeze(channelshift(2,1,:));
-else
-    P(:,ind2+1)=P(:,ind2+1)+squeeze(channelshift(2,1,:));
-    P(:,ind2+2)=P(:,ind2+2)+squeeze(channelshift(2,1,:));
-end
-
-out.P=P;
-out.CRLB=CRLB;
-out.LogL=LogL;
-out.color=color;
-out.llsecond=llsecond;
-maybe_dump_dualfit_debug(fitpar,'fitwrapper_global_newT',struct(...
-    'imfit',imfit,...
-    'channelshift',channelshift,...
-    'sharedA',sharedA,...
-    'zstart',arguments{9},...
-    'photon_ratios',arguments{10},...
-    'frame_ch1',[stackinfo(1).frame],...
-    'frame_ch2',[stackinfo(2).frame],...
-    'xpix_ch1',[stackinfo(1).xpix],...
-    'xpix_ch2',[stackinfo(2).xpix],...
-    'ypix_ch1',[stackinfo(1).ypix],...
-    'ypix_ch2',[stackinfo(2).ypix],...
-    'dx_ch1',[stackinfo(1).dx],...
-    'dx_ch2',[stackinfo(2).dx],...
-    'dy_ch1',[stackinfo(1).dy],...
-    'dy_ch2',[stackinfo(2).dy],...
-    'P',P,...
-    'CRLB',CRLB,...
-    'LogL',LogL,...
-    'color',color,...
-    'llsecond',llsecond));
+ out.LogL=LogL;
 end
  
 function out=fitwrapper_4pi(imstack,fitpar,stackinfo,varstack)
@@ -829,45 +659,29 @@ ph=fileparts(p.cal_3Dfile);
 if ~exist(ph,'file')
     p.cal_3Dfile= [fileparts(obj.getPar('loc_outputfilename')) filesep '*.mat'];
 end
-filter={'*.mat;*.h5'};
-[f,pfad]=uigetfile(filter,'load 3D calibration file',p.cal_3Dfile);
+[f,p]=uigetfile(p.cal_3Dfile);
 if f
-%     l=load([p f]);
-%     if ~isfield(l,'outforfit') && ~isfield(l,'SXY') && ~isfield(l,'cspline')
-%         msgbox('no 3D data recognized. Select other file.');
+    l=load([p f]);
+    if ~isfield(l,'outforfit') && ~isfield(l,'SXY') && ~isfield(l,'cspline')
+        msgbox('no 3D data recognized. Select other file.');
+    end
+    obj.setGuiParameters(struct('cal_3Dfile',[p f]));
+     obj.setPar('cal_3Dfile',[p f]);
+%     if isfield(l,'transformation')
+%         obj.setPar('transformationfile',[p f]);
 %     end
-    obj.setGuiParameters(struct('cal_3Dfile',[pfad f]));
-     obj.setPar('cal_3Dfile',[pfad f]); 
+
 end
 end
 
 function fitpar=getfitpar(obj)
-%get all necessary parameters for fitting and store them 
 p=obj.getAllParameters;
-
-%p.isscmos=false; %re-implement later
 fitpar.iterations=p.iterations;
-fitpar.fitmode=p.fitmode.Value;
+fitpar.fitmode=globalFitMode(p.fitmode);
 fitpar.roisperfit=p.roisperfit;
-fitpar.isscmos=p.isscmos;
+fitpar.issCMOS=false;
 fitpar.mainchannel=p.mainchannel.Value;
 fitpar.weightsch=p.weightsch;
-if isfield(p,'debug_dualfit_dump_dir')
-    fitpar.debug_dualfit_dump_dir=p.debug_dualfit_dump_dir;
-else
-    fitpar.debug_dualfit_dump_dir='';
-end
-if isfield(p,'debug_dualfit_dump_limit')
-    fitpar.debug_dualfit_dump_limit=p.debug_dualfit_dump_limit;
-else
-    fitpar.debug_dualfit_dump_limit=1;
-end
-fitpar.fixPhot=p.fixPhot;
-if fitpar.fixPhot
-    fitpar.PhotonRatios=p.PhotonRatios;
-else
-    fitpar.PhotonRatios=[];
-end
 if length(fitpar.weightsch)==1
     fitpar.weightsch(2)=1;
 end
@@ -876,105 +690,101 @@ for k=1:size(p.globaltable.Data,1)
 end
 fitpar.link=[p.globaltable.Data{:,1}];
 fitpar.zstart=p.zstart;
-if fitpar.fitmode==2 %calibration file
-     fitpar.isscmos= p.isscmos;
-  
+if fitpar.fitmode==3||fitpar.fitmode==5
+    fitpar.issCMOS=p.isscmos;
+%     fitpar.PSF2D=p.fit2D;
+%     if p.fit2D
+%         fitpar.fitmode=6;
+%     end
+
     calfile=p.cal_3Dfile;
-    [~,~,ext]=fileparts(calfile);
-    switch ext
-        case '.mat'
-            cal=load(calfile);
-        
-            fitpar.objPos=0;
-            if isfield(cal,'outforfit')
-                fitpar.zpar{1,1}=cal.outforfit;
-                fitpar.mode='zcal';
-            elseif isfield(cal,'SXY')
-                if p.isglobal 
-                    SS=cal.SXY_g;
-                else
-                    SS=cal.SXY;
+    cal=load(calfile);
+    warnCalibrationROI(cal,p.loc_cameraSettings.roi);
+
+    fitpar.objPos=0;
+    if isfield(cal,'outforfit')
+        fitpar.zpar{1,1}=cal.outforfit;
+        fitpar.mode='zcal';
+    elseif isfield(cal,'SXY')
+        if p.isglobal
+            SS=cal.SXY_g;
+        else
+            SS=cal.SXY;
+        end
+        s=size(SS);
+        Z=1;
+%         if p.useObjPos
+%             zr=cal.SXY(1).Zrangeall;
+%             zr(1)=[];zr(end)=inf;
+%             Z=find(p.objPos<=zr,1,'first');
+%         end
+        for X=s(1):-1:1
+            for Y=s(2):-1:1
+%                     if isfield(cal.SXY(X,Y,Z),'gauss_zfit')
+                zpar{X,Y}=SS(X,Y,Z).gauss_zfit;
+%                     else
+%                         zpar{X,Y}=[];
+%                     end
+                %global:combine splines
+%                 cs=cal.SXY(X,Y,Z).cspline_all;
+                cs=SS(X,Y,Z).cspline;
+                if iscell(cs.coeff)
+                    coeff(:,:,:,:,1)=cs.coeff{1};
+                    coeff(:,:,:,:,2)=cs.coeff{2};
+                    cs.coeff=single(coeff);
                 end
-                s=size(SS);
-                Z=1;
-        
-                for X=s(1):-1:1
-                    for Y=s(2):-1:1
-                            if isfield(cal.SXY(X,Y,Z),'gauss_zfit')
-                                zpar{X,Y}=SS(X,Y,Z).gauss_zfit;
-                            else
-                                zpar{X,Y}=[];
-                            end
-                        
-                        cs=SS(X,Y,Z).cspline;
-                        if iscell(cs.coeff)
-                            coeff(:,:,:,:,1)=cs.coeff{1};
-                            coeff(:,:,:,:,2)=cs.coeff{2};
-                            cs.coeff=single(coeff);
-                        end
-                        splinefit{X,Y}=cs;
-                        obj.spatialXrange{X,Y}=SS(X,Y).Xrange;
-                        obj.spatialYrange{X,Y}=SS(X,Y).Yrange;
-                    end
-                end
-                if ~isempty(splinefit{1})
-                    fitpar.dz=splinefit{1}.dz;
-                    fitpar.z0=splinefit{1}.z0;
-                    fitpar.splinefit=splinefit;
-                end
-                fitpar.zpar=zpar;
-        
-                if numel(SS)>1
-                    obj.spatial3Dcal=true;
-                else
-                    obj.spatial3Dcal=false;
-                end
-        
-                fitpar.EMon=SS(1).EMon;
-                fitpar.mode='cspline';
-            elseif isfield(cal,'cspline')
-                fitpar.zpar{1}=cal.gauss_zfit;
-                fitpar.dz=cal.cspline.dz;
-                fitpar.z0=cal.cspline.z0;
-                fitpar.splinefit{1}=cal.cspline_all;
-                if ~isfield(fitpar.splinefit{1}.cspline,'isEM')
-                    fitpar.splinefit{1}.cspline.isEM=false;
-                end
-                fitpar.EMon=false;
-                fitpar.mode='csplineold';
-            elseif isfield(cal,'cal4pi')
-                fitpar.mode='4pi';
-                fitpar.splinefit{1}=cal.cal4pi;
-                fitpar.EMon=cal.EMon;
-                fitpar.dz=cal.cal4pi.dz;
-                fitpar.z0=cal.cal4pi.z0;
+                splinefit{X,Y}=cs;
+                obj.spatialXrange{X,Y}=SS(X,Y).Xrange;
+                obj.spatialYrange{X,Y}=SS(X,Y).Yrange;
                 
-                savefit=copyfields([],cal.cal4pi,{'dz','z0','x0','transformation'});
-                savefit=copyfields(savefit,cal.cal4pi.coeff,{'frequency','phaseshifts'});
-                savefit.cal_3Dfile=p.cal_3Dfile;
-                obj.setPar('savefit',struct('cal3D',savefit));
-            else
-                disp('no calibration found')
-        
+
             end
-        case '.h5'
-            val=loadh5(calfile);
-            params = jsondecode(h5readatt(calfile,'/','params'));
-%             nch=1:size(val.locres.coeff,1);
-%             for k=nch
-                fitpar.splinefit{1}.dz=params.pixel_size.z*1000;
-%                 coeffh=squeeze(val.locres.coeff(k,:,:,:,:));
-                fitpar.splinefit{1}.coeff=squeeze(permute(val.locres.coeff,[5,4,3,2,1]));
-    %                 fitpar.splinefit{1}.cspline.coeff=permute(val.locres.coeff,[3,4,2,1]); %XXXXXXXX
-                fitpar.splinefit{1}.z0=ceil(size(val.locres.coeff,3)/2);
-%             end
-            fitpar.dz=params.pixel_size.z*1000;
-            fitpar.z0=fitpar.splinefit{1}.z0;
-            fitpar.mode='cspline';
-            %XXXX 4Pi: set to
-%             fitpar.mode='4pi';
+        end
+        if ~isempty(splinefit{1})
+            fitpar.dz=splinefit{1}.dz;
+            fitpar.z0=splinefit{1}.z0;
+            fitpar.splinefit=splinefit;
+        end
+        fitpar.zpar=zpar;
+
+        if numel(SS)>1
+            obj.spatial3Dcal=true;
+        else
+            obj.spatial3Dcal=false;
+        end
+%         xr=SS(1,1).Xrangeall;
+%         xr(1)=-inf;xr(end)=inf;
+%         yr=SS(1,1).Yrangeall;
+%         yr(1)=-inf;yr(end)=inf;
+%         obj.spatialXrange=xr;
+%         obj.spatialYrange=yr;
+        fitpar.EMon=SS(1).EMon;
+        fitpar.mode='cspline';
+    elseif isfield(cal,'cspline')
+        fitpar.zpar{1}=cal.gauss_zfit;
+        fitpar.dz=cal.cspline.dz;
+        fitpar.z0=cal.cspline.z0;
+        fitpar.splinefit{1}=cal.cspline_all;
+        if ~isfield(fitpar.splinefit{1}.cspline,'isEM')
+            fitpar.splinefit{1}.cspline.isEM=false;
+        end
+        fitpar.EMon=false;
+        fitpar.mode='csplineold';
+    elseif isfield(cal,'cal4pi')
+        fitpar.mode='4pi';
+        fitpar.splinefit{1}=cal.cal4pi;
+        fitpar.EMon=cal.EMon;
+        fitpar.dz=cal.cal4pi.dz;
+        fitpar.z0=cal.cal4pi.z0;
+
+        savefit=copyfields([],cal.cal4pi,{'dz','z0','x0','transformation'});
+        savefit=copyfields(savefit,cal.cal4pi.coeff,{'frequency','phaseshifts'});
+        savefit.cal_3Dfile=p.cal_3Dfile;
+        obj.setPar('savefit',struct('cal3D',savefit));
+    else
+        disp('no calibration found')
+
     end
-            
 
     %load sCMOS
     if p.isscmos
@@ -985,6 +795,27 @@ if fitpar.fitmode==2 %calibration file
         else 
             varmap=[];
         end
+%         [~,~,ext]=fileparts(p.scmosfile);
+%         switch ext
+%             case '.tif'
+%                 varmaph=imread(p.scmosfile);
+%             case '.mat'
+%                 varmaph=load(p.scmosfile);
+%                 if isstruct(varmaph)
+%                     fn=fieldnames(varmaph);
+%                     varmaph=varmaph.(fn{1});
+%                 end
+%             otherwise
+%                 disp('could not load variance map. No sCMOS noise model used.')
+%                 p.isscmos=false;
+%                 fitpar.issCMOS=false;
+%                 varstack=0;
+%                 varmaph=[];
+%         end
+%         if ~isempty(varmaph)
+%             roi=p.loc_cameraSettings.roi;
+%             varmap=varmaph(max(1,roi(1)):roi(3),max(1,roi(2)):roi(4));
+%         end
     else 
         varmap=[];
     end
@@ -995,6 +826,15 @@ if fitpar.fitmode==2 %calibration file
         fitpar.refractive_index_mismatch=1;
     end
 
+
+% elseif fitpar.fitmode==5
+%     calfile=p.cal_3Dfile;
+%     cal=load(calfile);
+%     fitpar.splinecoefficients=single(cal.cspline.coeff);
+%     fitpar.z0=cal.z0;
+%     fitpar.dz=cal.dz;
+%     fitpar.refractive_index_mismatch=p.refractive_index_mismatch;
+%     fitpar.objPos=p.objPos;
     
 else
     fitpar.mode='Gauss';
@@ -1008,28 +848,41 @@ end
 
 end
 
-function varstack=getvarmap(obj,stackinfo,roisize)
-if isempty(obj.varmap)
-    obj.varmap=obj.getPar('cam_varmap');
-    if isempty(obj.varmap)
-        disp('no sCMOS variance map found');
-    end
-end
+function varstack=getvarmap(varmap,stackinfo,roisize)
 numim=length(stackinfo.xpix);
 varstack=zeros(roisize,roisize,numim,'single');
 dn=floor(roisize/2);
 for k=1:numim
-    varstack(:,:,k)=obj.varmap(stackinfo.ypix(k)-dn:stackinfo.ypix(k)+dn,stackinfo.xpix(k)-dn:stackinfo.xpix(k)+dn);
-    %varstack(:,:,k)=obj.varmap(stackinfo.xpix(k)-dn:stackinfo.xpix(k)+dn,stackinfo.ypix(k)-dn:stackinfo.ypix(k)+dn);
+%     stackinfo.x(k)
+%     stackinfo.y(k)
+    varstack(:,:,k)=varmap(stackinfo.xpix(k)-dn:stackinfo.xpix(k)+dn,stackinfo.ypix(k)-dn:stackinfo.ypix(k)+dn);
+end
+end
+
+function mode=globalFitMode(menu)
+mode=menu.Value;
+% Existing Debug workflows save a two-item menu with Spline at index 2.
+if isfield(menu,'selection') && strcmpi(menu.selection,'Spline')
+    mode=5;
 end
 end
 
 function fitmode_callback(a,b,obj)
 p=obj.getGuiParameters;
-fitmode=p.fitmode.Value;
+fitmode=globalFitMode(p.fitmode);
+% fitz={'loadcal','cal_3Dfile','trefractive_index_mismatch','refractive_index_mismatch','overwritePixelsize','pixelsizex','pixelsizey','automirror','fit2D','isscmos','selectscmos','scmosfile'};
+% fitxy={'PSFx0','tPSFx0'};
+% switch fitmode
+%     case {3,5}
+%         ton=fitz;
+%         toff=fitxy;
+%     otherwise
+%         toff=fitz;
+%         ton=fitxy;
+% end
 
 switch fitmode
-    case {1}
+    case {1,2}
         roisize=7;
         iterations=30;
         RowName={'x','y','N','Bg','PSF',' '};
@@ -1042,21 +895,22 @@ end
 
 obj.setPar('loc_ROIsize',roisize);
 
-
+% obj.fieldvisibility('on',ton,'off',toff);
 obj.setGuiParameters(struct('iterations',iterations));
 obj.guihandles.globaltable.RowName=RowName;
 end
 
-
-
 function pard=guidef(obj)
 p1(1).value=1; p1(1).on={'PSFx0','tPSFx0'}; 
 p1(1).off={'loadcal','cal_3Dfile','userefractive_index_mismatch','refractive_index_mismatch','overwritePixelsize',...
-    'fit2D','pixelsizex','pixelsizey'};
-p1(2).value=2;p1(2).off={'PSFx0','tPSFx0'};p1(2).on={'loadcal','cal_3Dfile','userefractive_index_mismatch','refractive_index_mismatch','overwritePixelsize','fit2D'};
+    'fit2D','isscmos','pixelsizex','pixelsizey','selectscmos','scmosfile'};
+p1(2)=p1(1);p1(2).value=2;
+p1(3).value=3;p1(3).off={'PSFx0','tPSFx0'};p1(3).on={'loadcal','cal_3Dfile','userefractive_index_mismatch','refractive_index_mismatch','overwritePixelsize','fit2D','isscmos'};
+p1(4)=p1(1);p1(4).value=4;
+p1(5)=p1(3);p1(5).value=5;
+p1(6)=p1(5);p1(6).value=6;
 
-
-pard.fitmode.object=struct('Style','popupmenu','String',{{'PSF free','Spline'}},'Value',1,'Callback',{{@obj.switchvisible,p1,{@fitmode_callback,0,0,obj}}});
+pard.fitmode.object=struct('Style','popupmenu','String',{{'PSF fix','PSF free','3D z','ellipt: PSFx PSFy','Spline'}},'Value',2,'Callback',{{@obj.switchvisible,p1,{@fitmode_callback,0,0,obj}}});
 pard.fitmode.position=[1,1];
 pard.fitmode.Width=1.5;
 pard.fitmode.TooltipString=sprintf('Fit mode. Fit with constant PSF, free PSF, 3D with astigmatism, asymmetric PSF (for calibrating astigmatic 3D)');
@@ -1199,31 +1053,9 @@ pard.pixelsizey.position=[4,2.6];
 pard.pixelsizey.Width=0.35;
 pard.pixelsizey.Optional=true;
 
-pard.debug_dualfit_dump_dirt.object=struct('Style','text','String','debug dump dir');
-pard.debug_dualfit_dump_dirt.position=[5,4.4];
-pard.debug_dualfit_dump_dirt.Width=1.1;
-pard.debug_dualfit_dump_dirt.Optional=true;
-
-pard.debug_dualfit_dump_dir.object=struct('Style','edit','String','');
-pard.debug_dualfit_dump_dir.position=[5,5.45];
-pard.debug_dualfit_dump_dir.Width=1.35;
-pard.debug_dualfit_dump_dir.TooltipString=sprintf('Optional folder to save dual-channel debug dumps for parity checks. Empty disables dumping.');
-pard.debug_dualfit_dump_dir.Optional=true;
-
-pard.debug_dualfit_dump_limitt.object=struct('Style','text','String','debug count');
-pard.debug_dualfit_dump_limitt.position=[6,4.4];
-pard.debug_dualfit_dump_limitt.Width=.9;
-pard.debug_dualfit_dump_limitt.Optional=true;
-
-pard.debug_dualfit_dump_limit.object=struct('Style','edit','String','1');
-pard.debug_dualfit_dump_limit.position=[6,5.35];
-pard.debug_dualfit_dump_limit.Width=.35;
-pard.debug_dualfit_dump_limit.TooltipString=sprintf('Maximum number of dual-channel fit blocks to dump.');
-pard.debug_dualfit_dump_limit.Optional=true;
-
 % p(1).value=0; p(1).on={}; p(1).off={'selectscmos','scmosfile'};
 % p(2).value=1; p(2).on={'selectscmos','scmosfile'}; p(2).off={};
-pard.isscmos.object=struct('Style','checkbox','String','sCMOS correction');%,'Callback',{{@obj.switchvisible,p}});   
+pard.isscmos.object=struct('Style','checkbox','String','sCMOS');%,'Callback',{{@obj.switchvisible,p}});
 pard.isscmos.position=[7,1];
 pard.isscmos.Optional=true;
 % pard.selectscmos.object=struct('Style','pushbutton','String','Load var map','Callback',{{@loadscmos_callback,obj}});   
@@ -1238,98 +1070,13 @@ pard.isscmos.Optional=true;
 %     pard.scmosfile.Width=.5;
     
 pard.asymmetry.object=struct('Style','checkbox','String','get asymmetry');   
-pard.asymmetry.position=[7,3];
+pard.asymmetry.position=[5,1];
 pard.asymmetry.Optional=true;
     
-
-p(1).value=0; p(1).on={}; p(1).off={'PhotonRatios'};
-p(2).value=1; p(2).on={'PhotonRatios'}; p(2).off={};
-
-pard.fixPhot.object=struct('Style','checkbox','String','Multi color: fix ratio to: ','Callback',{{@obj.switchvisible,p}});   
-pard.fixPhot.position=[6,1];
-pard.fixPhot.Optional=true;
-pard.fixPhot.Width=1.5;
-
-pard.PhotonRatios.object=struct('Style','edit','String','1 1');%,'Callback',{{@obj.switchvisible,p}});   
-pard.PhotonRatios.position=[6,2.5];
-pard.PhotonRatios.Optional=true;
-pard.PhotonRatios.Width=1.5;
 
 
 pard.syncParameters={{'cal_3Dfile','',{'String'}}};
 
 pard.plugininfo.type='WorkflowFitter';
 pard.plugininfo.description='Global fitter for multiple channels.';
-end
-
-function maybe_dump_dualfit_debug(fitpar,stage,payload)
-persistent dumpcounts
-persistent announceddirs
-if isempty(dumpcounts)
-    dumpcounts=struct();
-end
-if isempty(announceddirs)
-    announceddirs=struct();
-end
-
-if ~isfield(fitpar,'debug_dualfit_dump_dir') || isempty(fitpar.debug_dualfit_dump_dir)
-    return
-end
-
-dumpdir=fitpar.debug_dualfit_dump_dir;
-if ~isfolder(dumpdir)
-    mkdir(dumpdir);
-end
-
-limit=1;
-if isfield(fitpar,'debug_dualfit_dump_limit') && ~isempty(fitpar.debug_dualfit_dump_limit)
-    limit=fitpar.debug_dualfit_dump_limit;
-end
-
-key=matlab.lang.makeValidName(dumpdir);
-if ~isfield(dumpcounts,key)
-    dumpcounts.(key)=0;
-end
-if dumpcounts.(key)>=limit
-    return
-end
-
-payload.stage=stage;
-payload.dump_index=dumpcounts.(key);
-payload.fitpar=fitpar;
-dumpfile=fullfile(dumpdir,sprintf('%03d_%s.mat',dumpcounts.(key),stage));
-save(dumpfile,'-struct','payload','-v7.3');
-if ~isfield(announceddirs,key) || ~announceddirs.(key)
-    disp(['dualfit debug dump dir: ' dumpdir]);
-    announceddirs.(key)=true;
-end
-disp(['dualfit debug dump saved: ' dumpfile]);
-
-if strcmp(stage,'fit2locs_global')
-    dumpcounts.(key)=dumpcounts.(key)+1;
-end
-end
-
-function fitpar=ensure_dualfit_debug_defaults(obj,fitpar)
-if ~isfield(fitpar,'debug_dualfit_dump_dir') || isempty(fitpar.debug_dualfit_dump_dir)
-    outputfile=obj.getPar('loc_outputfilename');
-    if isempty(outputfile)
-        dumpdir=fullfile(pwd,'dualfit_debug','smap');
-    else
-        [filepath,name]=fileparts(outputfile);
-        dumpdir=fullfile(filepath,[name '_dualfit_debug'],'smap');
-    end
-    fitpar.debug_dualfit_dump_dir=dumpdir;
-end
-if ~isfield(fitpar,'debug_dualfit_dump_limit') || isempty(fitpar.debug_dualfit_dump_limit)
-    fitpar.debug_dualfit_dump_limit=1;
-end
-end
-
-function value=getfield_ifexists(s,fieldname)
-if isfield(s,fieldname)
-    value=s.(fieldname);
-else
-    value=[];
-end
 end

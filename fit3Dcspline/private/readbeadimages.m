@@ -48,6 +48,7 @@ imstack=[];
         else
              imstack=readfile_tif(file);
         end
+        % Match the raw-stack fallback in SMAP-jries (MATLAB array order).
         roi=[0 0 size(imstack,1) size(imstack,2)];
     end         
 %     else
